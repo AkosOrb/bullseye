@@ -379,6 +379,10 @@ class _TargetZoomPageState extends State<_TargetZoomPage> with SingleTickerProvi
                     '${widget.points.length} lövés${g != null && g.n >= 3 ? ' · ${g.describe()}' : ''}',
                     style: t.textTheme.bodyMedium,
                   ),
+                  if (g != null && g.n >= 3) ...[
+                    const SizedBox(height: 8),
+                    MoaTable(group: g),
+                  ],
                   const SizedBox(height: 4),
                   Text(
                     'Csippentéssel vagy dupla koppintással nagyíthatsz. A sárga kör a szórás, a kereszt a csoport közepe.',

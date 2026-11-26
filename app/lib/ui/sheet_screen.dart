@@ -9,6 +9,7 @@ import '../services/analysis.dart';
 import '../services/export.dart';
 import 'sheet_label.dart';
 import 'sheet_painter.dart';
+import 'stats_screen.dart' show MoaTable;
 import 'theme.dart';
 import 'widgets.dart';
 
@@ -701,6 +702,7 @@ class _SheetScreenState extends State<SheetScreen> with SingleTickerProviderStat
         maxChildSize: 0.92,
         builder: (ctx, sc) => SheetDetails(
           views: views,
+          group: groupStats(shotOffsets(sheet)),
           scrollController: sc,
           onPick: (id) {
             Navigator.pop(ctx);
@@ -826,8 +828,9 @@ class _Stepper extends StatelessWidget {
 
 /// Táblázat: körönkénti eloszlás, legjobb/leggyengébb lövés, ellenőrizendők.
 class SheetDetails extends StatelessWidget {
-  const SheetDetails({super.key, required this.views, this.scrollController, this.onPick});
+  const SheetDetails({super.key, required this.views, this.scrollController, this.onPick, this.group});
   final List<ShotView> views;
+  final GroupStats? group;
   final ScrollController? scrollController;
   final ValueChanged<String>? onPick;
 
@@ -867,6 +870,12 @@ class SheetDetails extends StatelessWidget {
                   sub: sorted.isEmpty ? null : '${sorted.last.index}. lövés',
                   color: kTaupe)),
         ]),
+        if (group != null && group!.n >= 3) ...[
+          const SectionHeader('Találati kép'),
+          Text(group!.describe(), style: t.textTheme.bodyLarge),
+          const SizedBox(height: 8),
+          MoaTable(group: group!),
+        ],
         const SectionHeader('Lövések gyűrűnként'),
         Card(
           child: Column(children: [
