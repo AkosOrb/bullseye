@@ -28,20 +28,22 @@ class _StatsScreenState extends State<StatsScreen> {
     final t = Theme.of(context);
     final all = store.allSheetsChronological();
     if (all.isEmpty) {
-      return CustomScrollView(slivers: [
-        const SliverAppBar(title: Text('Statisztika'), pinned: true),
-        SliverFillRemaining(
-          hasScrollBody: false,
-          child: EmptyState(
-            icon: Icons.insights_outlined,
-            title: 'Még nincs mit elemezni',
-            body: 'A kiértékelt lapokból itt látod az átlagodat, a fejlődésedet és azt, hogy merre húz a csoportod.',
-            actionLabel: 'Lap fotózása',
-            actionIcon: Icons.photo_camera_outlined,
-            onAction: () => startNewSheet(context),
+      return CustomScrollView(
+        slivers: [
+          const SliverAppBar(title: Text('Statisztika'), pinned: true),
+          SliverFillRemaining(
+            hasScrollBody: false,
+            child: EmptyState(
+              icon: Icons.insights_outlined,
+              title: 'Még nincs mit elemezni',
+              body: 'A kiértékelt lapokból itt látod az átlagodat, a fejlődésedet és azt, hogy merre húz a csoportod.',
+              actionLabel: 'Lap fotózása',
+              actionIcon: Icons.photo_camera_outlined,
+              onAction: () => startNewSheet(context),
+            ),
           ),
-        ),
-      ]);
+        ],
+      );
     }
     final now = DateTime.now();
     final List<(Session, Sheet)> sel;
@@ -62,85 +64,96 @@ class _StatsScreenState extends State<StatsScreen> {
     // edzésenkénti átlag (fejlődés)
     final sessions = store.sessions.reversed.where((s) => s.sheets.isNotEmpty).toList();
 
-    return CustomScrollView(slivers: [
-      const SliverAppBar(title: Text('Statisztika'), pinned: true),
-      SliverPadding(
-        padding: const EdgeInsets.fromLTRB(16, 0, 16, 32),
-        sliver: SliverList.list(children: [
-          SegmentedButton<_Range>(
-            segments: const [
-              ButtonSegment(value: _Range.lastSession, label: Text('Utolsó edzés')),
-              ButtonSegment(value: _Range.last30, label: Text('30 nap')),
-              ButtonSegment(value: _Range.all, label: Text('Összes')),
-            ],
-            selected: {_range},
-            showSelectedIcon: false,
-            onSelectionChanged: (v) => setState(() => _range = v.first),
-          ),
-          const SizedBox(height: 12),
-          if (sel.isEmpty)
-            const Padding(
-              padding: EdgeInsets.all(24),
-              child: Text('Ebben az időszakban nincs kiértékelt lap.', textAlign: TextAlign.center),
-            )
-          else ...[
-            StatGrid(children: [
-                StatTile(label: 'Lapok', value: '${sel.length}', sub: '$shots lövés'),
-                StatTile(label: 'Átlag / lap', value: fmtNum(sum / sel.length)),
-                StatTile(label: 'Legjobb lap', value: '${totals.reduce(math.max)}'),
-                StatTile(label: 'Átlag / lövés', value: shots == 0 ? '–' : fmtNum(sum / shots, 2)),
-              ],
-            ),
-            SectionHeader(sel.length > 1 ? 'Lapok pontszáma időrendben' : 'Lap pontszáma'),
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(8, 16, 16, 8),
-                child: SizedBox(height: 200, child: _TotalsChart(values: totals, average: sum / sel.length)),
+    return CustomScrollView(
+      slivers: [
+        const SliverAppBar(title: Text('Statisztika'), pinned: true),
+        SliverPadding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 32),
+          sliver: SliverList.list(
+            children: [
+              SegmentedButton<_Range>(
+                segments: const [
+                  ButtonSegment(value: _Range.lastSession, label: Text('Utolsó edzés')),
+                  ButtonSegment(value: _Range.last30, label: Text('30 nap')),
+                  ButtonSegment(value: _Range.all, label: Text('Összes')),
+                ],
+                selected: {_range},
+                showSelectedIcon: false,
+                onSelectionChanged: (v) => setState(() => _range = v.first),
               ),
-            ),
-            if (_range == _Range.all && sessions.length >= 2) ...[
-              const SectionHeader('Fejlődés: edzésenkénti átlag / lap'),
-              Card(
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(8, 16, 16, 8),
-                  child: SizedBox(
-                    height: 180,
-                    child: _TotalsChart(
-                      values: [for (final s in sessions) s.averagePerSheet],
-                      average: null,
-                      xLabel: (i) => fmtShortDate(sessions[i].date).substring(6),
+              const SizedBox(height: 12),
+              if (sel.isEmpty)
+                const Padding(
+                  padding: EdgeInsets.all(24),
+                  child: Text('Ebben az időszakban nincs kiértékelt lap.', textAlign: TextAlign.center),
+                )
+              else ...[
+                StatGrid(
+                  children: [
+                    StatTile(label: 'Lapok', value: '${sel.length}', sub: '$shots lövés'),
+                    StatTile(label: 'Átlag / lap', value: fmtNum(sum / sel.length)),
+                    StatTile(label: 'Legjobb lap', value: '${totals.reduce(math.max)}'),
+                    StatTile(label: 'Átlag / lövés', value: shots == 0 ? '–' : fmtNum(sum / shots, 2)),
+                  ],
+                ),
+                SectionHeader(sel.length > 1 ? 'Lapok pontszáma időrendben' : 'Lap pontszáma'),
+                Card(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(8, 16, 16, 8),
+                    child: SizedBox(
+                      height: 200,
+                      child: _TotalsChart(values: totals, average: sum / sel.length),
                     ),
                   ),
                 ),
-              ),
-            ],
-            const SectionHeader('Találati kép'),
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: Column(children: [
-                  AspectRatio(
-                    aspectRatio: 1,
-                    child: TargetDiagram(points: offsets, group: group, spec: sel.first.$2.spec),
-                  ),
-                  const SizedBox(height: 12),
-                  if (group != null) ...[
-                    Text(group.describe(), style: t.textTheme.titleMedium, textAlign: TextAlign.center),
-                    const SizedBox(height: 4),
-                    Text(
-                      'Szórás: átlagosan ${fmtNum(group.spread, 0)} mm a csoport közepétől, '
-                      'legnagyobb távolság két lövés között ${fmtNum(group.maxSpread, 0)} mm.',
-                      textAlign: TextAlign.center,
-                      style: t.textTheme.bodySmall?.copyWith(color: t.colorScheme.onSurfaceVariant),
+                if (_range == _Range.all && sessions.length >= 2) ...[
+                  const SectionHeader('Fejlődés: edzésenkénti átlag / lap'),
+                  Card(
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(8, 16, 16, 8),
+                      child: SizedBox(
+                        height: 180,
+                        child: _TotalsChart(
+                          values: [for (final s in sessions) s.averagePerSheet],
+                          average: null,
+                          xLabel: (i) => fmtShortDate(sessions[i].date).substring(6),
+                        ),
+                      ),
                     ),
-                  ],
-                ]),
-              ),
-            ),
-          ],
-        ]),
-      ),
-    ]);
+                  ),
+                ],
+                const SectionHeader('Találati kép'),
+                Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Column(
+                      children: [
+                        AspectRatio(
+                          aspectRatio: 1,
+                          child: TargetDiagram(points: offsets, group: group, spec: sel.first.$2.spec),
+                        ),
+                        const SizedBox(height: 12),
+                        if (group != null) ...[
+                          Text(group.describe(), style: t.textTheme.titleMedium, textAlign: TextAlign.center),
+                          const SizedBox(height: 4),
+                          Text(
+                            'Szórás: átlagosan ${fmtNum(group.spread, 0)} mm a csoport közepétől, '
+                            'legnagyobb távolság két lövés között ${fmtNum(group.maxSpread, 0)} mm.',
+                            textAlign: TextAlign.center,
+                            style: t.textTheme.bodySmall?.copyWith(color: t.colorScheme.onSurfaceVariant),
+                          ),
+                          if (group.n >= 3) ...[const SizedBox(height: 12), MoaTable(group: group)],
+                        ],
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ],
+    );
   }
 }
 
@@ -177,7 +190,8 @@ class _TotalsChart extends StatelessWidget {
             sideTitles: SideTitles(
               showTitles: true,
               reservedSize: 36,
-              getTitlesWidget: (v, m) => v == m.max || v == m.min ? const SizedBox() : Text(v.toInt().toString(), style: labelStyle),
+              getTitlesWidget: (v, m) =>
+                  v == m.max || v == m.min ? const SizedBox() : Text(v.toInt().toString(), style: labelStyle),
             ),
           ),
           bottomTitles: AxisTitles(
@@ -198,20 +212,22 @@ class _TotalsChart extends StatelessWidget {
         ),
         extraLinesData: average == null
             ? null
-            : ExtraLinesData(horizontalLines: [
-                HorizontalLine(
-                  y: average!,
-                  color: cs.onSurfaceVariant.withValues(alpha: 0.7),
-                  strokeWidth: 1,
-                  dashArray: [4, 4],
-                  label: HorizontalLineLabel(
-                    show: true,
-                    alignment: Alignment.topRight,
-                    style: labelStyle,
-                    labelResolver: (l) => 'átlag ${fmtNum(l.y)}',
+            : ExtraLinesData(
+                horizontalLines: [
+                  HorizontalLine(
+                    y: average!,
+                    color: cs.onSurfaceVariant.withValues(alpha: 0.7),
+                    strokeWidth: 1,
+                    dashArray: [4, 4],
+                    label: HorizontalLineLabel(
+                      show: true,
+                      alignment: Alignment.topRight,
+                      style: labelStyle,
+                      labelResolver: (l) => 'átlag ${fmtNum(l.y)}',
+                    ),
                   ),
-                ),
-              ]),
+                ],
+              ),
         lineTouchData: LineTouchData(
           touchTooltipData: LineTouchTooltipData(
             getTooltipColor: (_) => cs.inverseSurface,
@@ -260,20 +276,25 @@ class TargetDiagram extends StatelessWidget {
       message: 'Találati kép nagyítása',
       child: InkWell(
         customBorder: const CircleBorder(),
-        onTap: () => Navigator.of(context).push(MaterialPageRoute(
-            builder: (_) => _TargetZoomPage(points: points, group: group, spec: spec))),
-        child: Stack(children: [
-          Positioned.fill(child: paint),
-          Positioned(
-            right: 0,
-            bottom: 0,
-            child: Container(
-              padding: const EdgeInsets.all(3),
-              decoration: const BoxDecoration(color: kInk, shape: BoxShape.circle),
-              child: const Icon(Icons.zoom_in, size: 16, color: kCream),
-            ),
+        onTap: () => Navigator.of(context).push(
+          MaterialPageRoute(
+            builder: (_) => _TargetZoomPage(points: points, group: group, spec: spec),
           ),
-        ]),
+        ),
+        child: Stack(
+          children: [
+            Positioned.fill(child: paint),
+            Positioned(
+              right: 0,
+              bottom: 0,
+              child: Container(
+                padding: const EdgeInsets.all(3),
+                decoration: const BoxDecoration(color: kInk, shape: BoxShape.circle),
+                child: const Icon(Icons.zoom_in, size: 16, color: kCream),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -313,8 +334,8 @@ class _TargetZoomPageState extends State<_TargetZoomPage> with SingleTickerProvi
     final target = zoomed
         ? Matrix4.identity()
         : (Matrix4.identity()
-          ..translateByDouble(-p.dx * (s - 1), -p.dy * (s - 1), 0, 1)
-          ..scaleByDouble(s, s, 1, 1));
+            ..translateByDouble(-p.dx * (s - 1), -p.dy * (s - 1), 0, 1)
+            ..scaleByDouble(s, s, 1, 1));
     _tween = Matrix4Tween(begin: _tc.value.clone(), end: target);
     _anim.forward(from: 0);
   }
@@ -325,41 +346,50 @@ class _TargetZoomPageState extends State<_TargetZoomPage> with SingleTickerProvi
     final g = widget.group;
     return Scaffold(
       appBar: AppBar(title: const Text('Találati kép')),
-      body: Column(children: [
-        Expanded(
-          child: GestureDetector(
-            onDoubleTapDown: (d) => _tapPos = d.localPosition,
-            onDoubleTap: _toggle,
-            child: InteractiveViewer(
-              transformationController: _tc,
-              minScale: 1,
-              maxScale: 12,
-              child: Center(
-                child: AspectRatio(
-                  aspectRatio: 1,
-                  child: Padding(
-                    padding: const EdgeInsets.all(12),
-                    child: TargetDiagram(points: widget.points, group: g, spec: widget.spec, zoomable: false),
+      body: Column(
+        children: [
+          Expanded(
+            child: GestureDetector(
+              onDoubleTapDown: (d) => _tapPos = d.localPosition,
+              onDoubleTap: _toggle,
+              child: InteractiveViewer(
+                transformationController: _tc,
+                minScale: 1,
+                maxScale: 12,
+                child: Center(
+                  child: AspectRatio(
+                    aspectRatio: 1,
+                    child: Padding(
+                      padding: const EdgeInsets.all(12),
+                      child: TargetDiagram(points: widget.points, group: g, spec: widget.spec, zoomable: false),
+                    ),
                   ),
                 ),
               ),
             ),
           ),
-        ),
-        SafeArea(
-          top: false,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('${widget.points.length} lövés${g != null && g.n >= 3 ? ' · ${g.describe()}' : ''}',
-                  style: t.textTheme.bodyMedium),
-              const SizedBox(height: 4),
-              Text('Csippentéssel vagy dupla koppintással nagyíthatsz. A sárga kör a szórás, a kereszt a csoport közepe.',
-                  style: t.textTheme.bodySmall?.copyWith(color: kTaupe)),
-            ]),
+          SafeArea(
+            top: false,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    '${widget.points.length} lövés${g != null && g.n >= 3 ? ' · ${g.describe()}' : ''}',
+                    style: t.textTheme.bodyMedium,
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    'Csippentéssel vagy dupla koppintással nagyíthatsz. A sárga kör a szórás, a kereszt a csoport közepe.',
+                    style: t.textTheme.bodySmall?.copyWith(color: kTaupe),
+                  ),
+                ],
+              ),
+            ),
           ),
-        ),
-      ]),
+        ],
+      ),
     );
   }
 }
@@ -389,10 +419,14 @@ class _TargetPainter extends CustomPainter {
       final r = spec.ringRadius(ring) * spec.ringSpacingMm * k;
       if (r > size.shortestSide / 2 + 1) continue;
       final inBlack = ring > spec.blackOuterRing && ring <= spec.blackInnerRing;
-      canvas.drawCircle(c, r, Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 0.8
-        ..color = inBlack ? const Color(0xAAFFFFFF) : const Color(0x88000000));
+      canvas.drawCircle(
+        c,
+        r,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 0.8
+          ..color = inBlack ? const Color(0xAAFFFFFF) : const Color(0x88000000),
+      );
     }
     final rp = spec.pelletDiameterMm / 2 * k;
     final dot = Paint()..color = kShotColor.withValues(alpha: 0.75);
@@ -414,4 +448,62 @@ class _TargetPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _TargetPainter old) => true;
+}
+
+/// A csoport közepének eltolódása MOA-ban 15 és 25 méterre (táblázat).
+class MoaTable extends StatelessWidget {
+  const MoaTable({super.key, required this.group});
+  final GroupStats group;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context);
+    final head = t.textTheme.labelMedium?.copyWith(color: t.colorScheme.onSurfaceVariant);
+    final cell = t.textTheme.bodyMedium?.copyWith(fontFeatures: const [FontFeature.tabularFigures()]);
+    String f(double v) => v.toStringAsFixed(1).replaceAll('.', ',');
+    Widget c(String s, TextStyle? st, {bool end = false}) => Padding(
+      padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 4),
+      child: Text(s, style: st, textAlign: end ? TextAlign.end : TextAlign.start),
+    );
+    return Semantics(
+      label: 'Eltolódás szögpercben: ${group.moaOffsets.map((m) => m.summary).join('; ')}',
+      excludeSemantics: true,
+      child: Container(
+        decoration: BoxDecoration(
+          border: Border.all(color: t.colorScheme.outlineVariant),
+          borderRadius: BorderRadius.circular(12),
+        ),
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+        child: Table(
+          columnWidths: const {
+            0: IntrinsicColumnWidth(),
+            1: FlexColumnWidth(),
+            2: FlexColumnWidth(1.3),
+            3: FlexColumnWidth(1.1),
+          },
+          defaultVerticalAlignment: TableCellVerticalAlignment.middle,
+          border: TableBorder(horizontalInside: BorderSide(color: t.colorScheme.outlineVariant)),
+          children: [
+            TableRow(
+              children: [
+                c('Táv', head),
+                c('Eltolódás', head, end: true),
+                c('Vízszintes', head, end: true),
+                c('Függőleges', head, end: true),
+              ],
+            ),
+            for (final m in group.moaOffsets)
+              TableRow(
+                children: [
+                  c('${m.distM} m', cell),
+                  c('${f(m.total)} MOA', cell?.copyWith(fontWeight: FontWeight.w600), end: true),
+                  c(m.horizontalText, cell, end: true),
+                  c(m.verticalText, cell, end: true),
+                ],
+              ),
+          ],
+        ),
+      ),
+    );
+  }
 }

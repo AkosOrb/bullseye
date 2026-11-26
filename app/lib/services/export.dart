@@ -168,6 +168,8 @@ Future<void> shareSessionPdf(BuildContext context, Session session) async {
       pw.Text('${sheets.length} lap, ${session.shotCount} lövés – összesen ${session.total} pont'),
       pw.Text('Átlag: ${fmtNum(session.averagePerSheet)} pont/lap, ${fmtNum(session.averagePerShot, 2)} pont/lövés'),
       if (group != null) pw.Text('Szórásminta: ${group.describe()} Átlagos szórás: ${fmtNum(group.spread, 0)} mm.'),
+      if (group != null && group.n >= 3)
+        pw.Text('Eltolódás (MOA): ${group.moaOffsets.map((m) => m.summary).join('; ')}.'),
       if (rank.length >= 2) ...[
         pw.SizedBox(height: 16),
         pw.Text('Rangsor', style: pw.TextStyle(fontSize: 14, fontWeight: pw.FontWeight.bold)),

@@ -1,4 +1,3 @@
-
 import 'package:material_ui/material_ui.dart';
 
 import '../data/models.dart';
@@ -44,8 +43,14 @@ class SessionScreen extends StatelessWidget {
               if (v == 'delete') _delete(context, store);
             },
             itemBuilder: (_) => const [
-              PopupMenuItem(value: 'rename', child: ListTile(leading: Icon(Icons.edit_outlined), title: Text('Edzés elnevezése'))),
-              PopupMenuItem(value: 'delete', child: ListTile(leading: Icon(Icons.delete_outline), title: Text('Edzés törlése'))),
+              PopupMenuItem(
+                value: 'rename',
+                child: ListTile(leading: Icon(Icons.edit_outlined), title: Text('Edzés elnevezése')),
+              ),
+              PopupMenuItem(
+                value: 'delete',
+                child: ListTile(leading: Icon(Icons.delete_outline), title: Text('Edzés törlése')),
+              ),
             ],
           ),
         ],
@@ -67,7 +72,8 @@ class SessionScreen extends StatelessWidget {
           : ListView(
               padding: const EdgeInsets.fromLTRB(16, 4, 16, 96),
               children: [
-                StatGrid(children: [
+                StatGrid(
+                  children: [
                     StatTile(label: 'Összesen', value: '${s.total}', sub: '${sheets.length} lap, ${s.shotCount} lövés'),
                     StatTile(label: 'Átlag / lap', value: fmtNum(s.averagePerSheet)),
                     StatTile(label: 'Legjobb lap', value: '${best ?? '–'}'),
@@ -79,22 +85,34 @@ class SessionScreen extends StatelessWidget {
                   Card(
                     child: Padding(
                       padding: const EdgeInsets.all(12),
-                      child: Row(
+                      child: Column(
                         children: [
-                          SizedBox(width: 120, height: 120, child: TargetDiagram(points: offsets, group: group, spec: sheets.first.spec)),
-                          const SizedBox(width: 14),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(group.describe(), style: t.textTheme.bodyLarge),
-                                const SizedBox(height: 6),
-                                Text('Szórás: átlagosan ${fmtNum(group.spread, 0)} mm a csoport közepétől, '
-                                    'legnagyobb távolság ${fmtNum(group.maxSpread, 0)} mm.',
-                                    style: t.textTheme.bodySmall?.copyWith(color: t.colorScheme.onSurfaceVariant)),
-                              ],
-                            ),
+                          Row(
+                            children: [
+                              SizedBox(
+                                width: 120,
+                                height: 120,
+                                child: TargetDiagram(points: offsets, group: group, spec: sheets.first.spec),
+                              ),
+                              const SizedBox(width: 14),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(group.describe(), style: t.textTheme.bodyLarge),
+                                    const SizedBox(height: 6),
+                                    Text(
+                                      'Szórás: átlagosan ${fmtNum(group.spread, 0)} mm a csoport közepétől, '
+                                      'legnagyobb távolság ${fmtNum(group.maxSpread, 0)} mm.',
+                                      style: t.textTheme.bodySmall?.copyWith(color: t.colorScheme.onSurfaceVariant),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
                           ),
+                          const SizedBox(height: 12),
+                          MoaTable(group: group),
                         ],
                       ),
                     ),
@@ -128,30 +146,40 @@ class SessionScreen extends StatelessWidget {
       const SectionHeader('Rangsor'),
       Card(
         clipBehavior: Clip.antiAlias,
-        child: Column(children: [
-          for (var i = 0; i < rank.length; i++) ...[
-            if (i > 0) const Divider(),
-            ListTile(
-              leading: Panel(
-                color: i == 0 ? kOrange : (i == 1 ? kYellow : (i == 2 ? kCream : kTaupe)),
-                radius: 12,
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                child: Text('${i + 1}.', style: const TextStyle(fontWeight: FontWeight.w700)),
+        child: Column(
+          children: [
+            for (var i = 0; i < rank.length; i++) ...[
+              if (i > 0) const Divider(),
+              ListTile(
+                leading: Panel(
+                  color: i == 0 ? kOrange : (i == 1 ? kYellow : (i == 2 ? kCream : kTaupe)),
+                  radius: 12,
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  child: Text('${i + 1}.', style: const TextStyle(fontWeight: FontWeight.w700)),
+                ),
+                title: Text(rank[i].name),
+                subtitle: Text(
+                  '${rank[i].sheets} lap · átlag ${fmtNum(rank[i].averagePerSheet)} · legjobb ${rank[i].best}',
+                ),
+                trailing: Text(
+                  '${rank[i].total}',
+                  style: t.textTheme.titleLarge?.copyWith(
+                    fontWeight: FontWeight.w600,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
               ),
-              title: Text(rank[i].name),
-              subtitle: Text('${rank[i].sheets} lap · átlag ${fmtNum(rank[i].averagePerSheet)} · legjobb ${rank[i].best}'),
-              trailing: Text('${rank[i].total}',
-                  style: t.textTheme.titleLarge
-                      ?.copyWith(fontWeight: FontWeight.w600, fontFeatures: const [FontFeature.tabularFigures()])),
-            ),
+            ],
+            if (unassigned > 0)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+                child: Text(
+                  '$unassigned lap nincs lövőhöz rendelve, ezek nem számítanak a rangsorba.',
+                  style: t.textTheme.bodySmall?.copyWith(color: kTaupe),
+                ),
+              ),
           ],
-          if (unassigned > 0)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
-              child: Text('$unassigned lap nincs lövőhöz rendelve, ezek nem számítanak a rangsorba.',
-                  style: t.textTheme.bodySmall?.copyWith(color: kTaupe)),
-            ),
-        ]),
+        ),
       ),
     ];
   }
@@ -165,7 +193,10 @@ class SessionScreen extends StatelessWidget {
         content: TextField(
           controller: ctrl,
           autofocus: true,
-          decoration: InputDecoration(labelText: 'Név', helperText: 'Üresen hagyva a dátum látszik: ${fmtDate(session.date)}'),
+          decoration: InputDecoration(
+            labelText: 'Név',
+            helperText: 'Üresen hagyva a dátum látszik: ${fmtDate(session.date)}',
+          ),
         ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Mégse')),
@@ -227,8 +258,13 @@ class _SheetRow extends StatelessWidget {
       ),
       title: Text(sheetTitle(sheet, index)),
       subtitle: Text(sub),
-      trailing: Text('${sheet.total}',
-          style: t.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w600, fontFeatures: const [FontFeature.tabularFigures()])),
+      trailing: Text(
+        '${sheet.total}',
+        style: t.textTheme.titleLarge?.copyWith(
+          fontWeight: FontWeight.w600,
+          fontFeatures: const [FontFeature.tabularFigures()],
+        ),
+      ),
       onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => SheetScreen(sheet: sheet))),
     );
   }

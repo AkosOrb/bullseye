@@ -61,4 +61,18 @@ void main() {
     expect(r.first.total, 15);
     expect(r.first.sheets, 2);
   });
+
+  test('MOA: a csoport közepének eltolódása 15 és 25 méterre', () {
+    // 1 MOA 25 m-en ≈ 7,27 mm, 15 m-en ≈ 4,36 mm
+    expect(moaOf(7.272, 25), closeTo(1.0, 0.01));
+    expect(moaOf(4.363, 15), closeTo(1.0, 0.01));
+    final g = groupStats([(10.0, -5.0), (12.0, -3.0), (8.0, -4.0)])!;
+    final m = g.moaOffsets;
+    expect(m.map((e) => e.distM), [15, 25]);
+    expect(m[0].horizontal, greaterThan(0));
+    expect(m[0].vertical, lessThan(0));
+    expect(m[0].total, greaterThan(m[1].total));
+    expect(m[0].horizontalText, endsWith('jobbra'));
+    expect(m[1].verticalText, endsWith('le'));
+  });
 }

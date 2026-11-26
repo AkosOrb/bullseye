@@ -48,6 +48,35 @@ class GroupStats {
   }
 }
 
+/// Lőtávolságok, amelyekre a MOA-értéket számoljuk (m).
+const kMoaDistances = [15, 25];
+
+/// Szögperc (MOA) egy adott távolságon: [mm] eltérés [distM] méteren.
+double moaOf(double mm, num distM) => math.atan(mm / (distM * 1000)) * 180 / math.pi * 60;
+
+/// A csoport közepének eltolódása MOA-ban egy távolságra.
+class MoaOffset {
+  final int distM;
+  final double total, horizontal, vertical; // MOA; jobbra/fel +
+  const MoaOffset(this.distM, this.total, this.horizontal, this.vertical);
+
+  String get horizontalText =>
+      horizontal.abs() < 0.05 ? '0' : '${_fmt1(horizontal.abs())} ${horizontal > 0 ? 'jobbra' : 'balra'}';
+  String get verticalText => vertical.abs() < 0.05 ? '0' : '${_fmt1(vertical.abs())} ${vertical > 0 ? 'fel' : 'le'}';
+  String get summary => '$distM m: ${_fmt1(total)} MOA ($horizontalText, $verticalText)';
+}
+
+String _fmt1(double v) => v.toStringAsFixed(1).replaceAll('.', ',');
+
+extension GroupMoa on GroupStats {
+  List<MoaOffset> get moaOffsets => [
+    for (final d in kMoaDistances) MoaOffset(d, moaOf(offset, d), moaOf(meanX, d), moaOf(meanY, d)),
+  ];
+
+  /// A csoport mérete (két legtávolabbi lövés) MOA-ban.
+  double groupMoa(int distM) => moaOf(maxSpread, distM);
+}
+
 String _cap(String s) => s[0].toUpperCase() + s.substring(1);
 
 GroupStats? groupStats(List<(double, double)> pts) {
@@ -75,7 +104,7 @@ List<(double, double)> shotOffsets(Sheet sheet) {
   if (g == null) return const [];
   return [
     for (final v in sheet.views())
-      if (v.computed != null) (v.computed!.dxMm, v.computed!.dyMm)
+      if (v.computed != null) (v.computed!.dxMm, v.computed!.dyMm),
   ];
 }
 
@@ -107,7 +136,7 @@ List<ShooterRank> shooterRanking(List<Sheet> sheets) {
         e.value.fold(0, (a, s) => a + s.total),
         e.value.fold(0, (a, s) => a + s.shots.length),
         e.value.map((s) => s.total).reduce((a, b) => a > b ? a : b),
-      )
+      ),
   ];
   out.sort((a, b) => b.total != a.total ? b.total.compareTo(a.total) : b.best.compareTo(a.best));
   return out;
