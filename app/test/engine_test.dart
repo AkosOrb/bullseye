@@ -120,4 +120,21 @@ void main() {
       }
     }, timeout: const Timeout(Duration(minutes: 3)));
   }
+
+  // Kiskaliberes lapok: egy lapon több céltábla, táblázat, feliratok, sárfolt.
+  // Csak a tényleges lyukakat szabad megtalálni (±1), a szomszédos táblát nem.
+  final kk = jsonDecode(File('../testdata/kk/counts.json').readAsStringSync()) as Map<String, dynamic>;
+  for (final name in kk.keys.where((k) => !k.startsWith('_')).toList()..sort()) {
+    test('kiskaliber $name: a lyukak száma ±1', () {
+      final (rgb, _) = decodeForEngine(File('../testdata/kk/$name').readAsBytesSync());
+      final spec = TargetSpec.mdlszGyorspont.copyWith(pelletDiameterMm: 5.6);
+      final res = analyze(rgb, spec, expected: null);
+      // ignore: avoid_print
+      print('$name: ${res.shots.length} lövés (szemre ${kk[name]}), ${res.total} pont');
+      expect((res.shots.length - (kk[name] as int)).abs(), lessThanOrEqualTo(1));
+      for (final s in res.shots) {
+        expect(s.score.score, greaterThanOrEqualTo(4));
+      }
+    }, timeout: const Timeout(Duration(minutes: 3)));
+  }
 }

@@ -60,7 +60,7 @@ Mask validMask(Rgb img) {
   return out;
 }
 
-Ellipse _ransacEllipse(List<double> xs, List<double> ys,
+(Ellipse, int) _ransacEllipse(List<double> xs, List<double> ys,
     {int iters = 400, double tol = 3.0}) {
   final n = xs.length;
   if (n < 20) throw CalibrationException('Nem található a fekete korong széle.');
@@ -98,9 +98,21 @@ Ellipse _ransacEllipse(List<double> xs, List<double> ys,
     final e2 = fitEllipse(sel(xs, inl), sel(ys, inl));
     if (e2 != null) e = e2;
   }
-  return e!;
+  final cnt = [for (var i = 0; i < n; i++) if (e!.residual(xs[i], ys[i]) < tol) 1].length;
+  return (e!, cnt);
 }
 
+/// Az ellipszis kerülete (Ramanujan-közelítés), képpontban.
+double _perimeter(Ellipse e) {
+  final a = e.a, b = e.b;
+  final h = (a - b) * (a - b) / ((a + b) * (a + b));
+  return math.pi * (a + b) * (1 + 3 * h / (10 + math.sqrt(4 - 3 * h)));
+}
+
+/// A fekete korong megkeresése. Egy fotón több sötét folt is lehet (a lapot
+/// tartó fekete tábla, egy második, csak részben látszó céltábla, háttér),
+/// ezért minden nagyobb sötét foltra ellipszist illesztünk, és azt választjuk,
+/// amelyiknek a széle a legteljesebb ellipszis (a teljesen látszó korongot).
 Ellipse findBlackDisk(Gray g, Mask valid) {
   final b = gaussianBlur(g, 3);
   final t = otsu(b, valid);
@@ -112,38 +124,69 @@ Ellipse findBlackDisk(Gray g, Mask valid) {
   dark = closeDisk(dark, kernelRadius(k));
   final lab = connectedComponents(dark);
   if (lab.comps.isEmpty) throw CalibrationException('Nem található a fekete korong.');
-  final best = lab.comps.reduce((a, b) => a.area >= b.area ? a : b);
-  // a fekete korong határpontjai, a kép/kitöltés szélén lévők nélkül
+  final minArea = 0.01 * g.w * g.h;
+  final cands = lab.comps.where((c) => c.area >= minArea).toList()
+    ..sort((a, b) => b.area.compareTo(a.area));
+  if (cands.isEmpty) cands.add(lab.comps.reduce((a, b) => a.area >= b.area ? a : b));
   final inv = dilateDisk(valid.not(), 4.5);
-  final xs = <double>[], ys = <double>[];
   final w = g.w, h = g.h;
+  final ptsX = <int, List<double>>{}, ptsY = <int, List<double>>{};
+  final wanted = {for (final c in cands.take(6)) c.label};
+  for (final l in wanted) {
+    ptsX[l] = [];
+    ptsY[l] = [];
+  }
   for (var y = 1; y < h - 1; y++) {
     for (var x = 1; x < w - 1; x++) {
       final i = y * w + x;
-      if (lab.lab[i] != best.label) continue;
-      if (lab.lab[i - 1] == best.label &&
-          lab.lab[i + 1] == best.label &&
-          lab.lab[i - w] == best.label &&
-          lab.lab[i + w] == best.label) {
+      final l = lab.lab[i];
+      if (!wanted.contains(l)) continue;
+      if (lab.lab[i - 1] == l && lab.lab[i + 1] == l && lab.lab[i - w] == l && lab.lab[i + w] == l) {
         continue;
       }
+      // a kép/kitöltés szélén lévő pontok nem a korong széle
       if (x <= 4 || y <= 4 || x >= w - 5 || y >= h - 5) continue;
       if (inv.d[i] != 0) continue;
-      xs.add(x.toDouble());
-      ys.add(y.toDouble());
+      ptsX[l]!.add(x.toDouble());
+      ptsY[l]!.add(y.toDouble());
     }
   }
-  // a futásidő miatt ritkítjuk
-  if (xs.length > 3000) {
-    final step = xs.length / 3000;
-    final nx = <double>[], ny = <double>[];
-    for (var f = 0.0; f < xs.length; f += step) {
-      nx.add(xs[f.toInt()]);
-      ny.add(ys[f.toInt()]);
+  Ellipse? best;
+  var bestScore = -1.0;
+  Object? lastErr;
+  for (final l in wanted) {
+    var xs = ptsX[l]!, ys = ptsY[l]!;
+    if (xs.length > 3000) {
+      final step = xs.length / 3000;
+      final nx = <double>[], ny = <double>[];
+      for (var f = 0.0; f < xs.length; f += step) {
+        nx.add(xs[f.toInt()]);
+        ny.add(ys[f.toInt()]);
+      }
+      xs = nx;
+      ys = ny;
     }
-    return _ransacEllipse(nx, ny);
+    final double scaleDown = ptsX[l]!.length / xs.length;
+    try {
+      final (e, inl) = _ransacEllipse(xs, ys);
+      // az ellipszis a képen belül legyen (legalább a középpontja)
+      if (e.cx < 0 || e.cy < 0 || e.cx >= w || e.cy >= h) continue;
+      // lefedettség: az ellipszis kerületének mekkora része látszik a folt szélén
+      final cover = (inl * scaleDown / _perimeter(e)).clamp(0.0, 1.0);
+      final score = cover * math.sqrt(math.min(e.a, e.b));
+      if (cover > 0.35 && score > bestScore) {
+        bestScore = score;
+        best = e;
+      }
+    } catch (err) {
+      lastErr = err;
+    }
   }
-  return _ransacEllipse(xs, ys);
+  if (best == null) {
+    if (lastErr is CalibrationException) throw lastErr;
+    throw CalibrationException('Nem található a fekete korong.');
+  }
+  return best;
 }
 
 Affine _affineFromEllipse(Ellipse e, double r0, double c) {

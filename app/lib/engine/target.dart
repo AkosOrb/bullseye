@@ -44,7 +44,7 @@ class TargetSpec {
     pelletDiameterMm: 4.5,
     blackOuterRing: 6,
     blackInnerRing: 11,
-    labelRings: [5, 6, 7, 8, 9, 10, 11, 12],
+    labelRings: [4, 5, 6, 7, 8, 9, 10, 11, 12],
   );
 
   static const all = [mdlszGyorspont];
@@ -52,12 +52,12 @@ class TargetSpec {
   static TargetSpec byId(String id) =>
       all.firstWhere((t) => t.id == id, orElse: () => mdlszGyorspont);
 
-  TargetSpec copyWith({bool? lineTouchCountsHigher, double? borderlineMm}) => TargetSpec(
+  TargetSpec copyWith({bool? lineTouchCountsHigher, double? borderlineMm, double? pelletDiameterMm}) => TargetSpec(
         id: id,
         name: name,
         ringCount: ringCount,
         ringSpacingMm: ringSpacingMm,
-        pelletDiameterMm: pelletDiameterMm,
+        pelletDiameterMm: pelletDiameterMm ?? this.pelletDiameterMm,
         blackOuterRing: blackOuterRing,
         blackInnerRing: blackInnerRing,
         labelRings: labelRings,

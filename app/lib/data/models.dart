@@ -187,16 +187,19 @@ class AppSettings {
   String targetId;
   bool lineTouchCountsHigher;
   double borderlineMm;
+  /// Lövedékátmérő (mm): 4,5 légfegyver, 5,6 kiskaliber (.22).
+  double pelletMm;
 
   AppSettings({
     this.defaultShots = 15,
     this.targetId = 'mdlsz_gyorspont',
     this.lineTouchCountsHigher = true,
     this.borderlineMm = 1.5,
+    this.pelletMm = 4.5,
   });
 
   TargetSpec specFor(String id) => TargetSpec.byId(id)
-      .copyWith(lineTouchCountsHigher: lineTouchCountsHigher, borderlineMm: borderlineMm);
+      .copyWith(lineTouchCountsHigher: lineTouchCountsHigher, borderlineMm: borderlineMm, pelletDiameterMm: pelletMm);
 
   TargetSpec get spec => specFor(targetId);
 
@@ -205,6 +208,7 @@ class AppSettings {
         'targetId': targetId,
         'lineTouchCountsHigher': lineTouchCountsHigher,
         'borderlineMm': borderlineMm,
+        'pelletMm': pelletMm,
       };
 
   static AppSettings fromJson(Map<String, dynamic> j) => AppSettings(
@@ -212,5 +216,6 @@ class AppSettings {
         targetId: j['targetId'] as String? ?? 'mdlsz_gyorspont',
         lineTouchCountsHigher: j['lineTouchCountsHigher'] as bool? ?? true,
         borderlineMm: (j['borderlineMm'] as num?)?.toDouble() ?? 1.5,
+        pelletMm: (j['pelletMm'] as num?)?.toDouble() ?? 4.5,
       );
 }

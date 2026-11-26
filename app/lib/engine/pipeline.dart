@@ -188,6 +188,49 @@ class AnalysisResult {
 /// A képet ekkora hosszabb oldalra kicsinyítjük feldolgozás előtt.
 const int kMaxSide = 1600;
 
+/// Nem lyuk: kiszűrjük a lyuknak látszó, de valójában nyomtatott vagy
+/// fényképezési foltokat.
+///  * A fehér részen erősen megnyúlt folt egy gyűrűvonal darabja (a papír
+///    hullámos, a vonal kicsit eltér a köríveltől), nem lövés.
+///  * A gyűrűszámok sávjában lévő folt, amelynek a tükörképe (a számsor
+///    másik oldalán) szintén folt: ez maga a nyomtatott szám (pl. a
+///    körvonalas 4-es, 5-ös), nem lövés.
+bool _notAHole(Blob b, List<Blob> all, AnomalyMaps am, Calibration cal, TargetSpec spec) {
+  if (b.zone == 'white' && b.elongation > 4) return true;
+  if (b.zone == 'white') {
+    // kicsi, kissé megnyúlt folt pontosan egy gyűrűvonalon: a vonal hibája
+    final ci = b.cy.toInt() * cal.size + b.cx.toInt();
+    final t = am.t[ci];
+    final onLine = (t - t.roundToDouble()).abs() < 0.15;
+    final rp = spec.pelletRadius * cal.spacing;
+    if (onLine && b.elongation > 2.5 && b.area < 0.8 * math.pi * rp * rp) return true;
+  }
+  if (b.bandFrac < 0.5) return false;
+  // a fehér részen egy szám helyén ülő kis folt: maga a (körvonalas) szám
+  if (b.zone == 'white' && b.bandFrac >= 0.9) {
+    final rp = spec.pelletRadius * cal.spacing;
+    final ci = b.cy.toInt() * cal.size + b.cx.toInt();
+    final t = am.t[ci];
+    final off = (t * math.sin(am.phi[ci] - am.labelTheta)).abs();
+    final small = b.area < 1.6 * math.pi * rp * rp;
+    final onSlot = spec.labelRings.any((k) => (t - (spec.ringRadius(k) - 0.5)).abs() < 0.3);
+    if (small && onSlot && off < 0.3) return true;
+  }
+  final c = cal.size / 2;
+  final ux = math.cos(am.labelTheta), uy = math.sin(am.labelTheta);
+  final d = (b.cx - c) * ux + (b.cy - c) * uy;
+  final mx = b.cx - 2 * d * ux, my = b.cy - 2 * d * uy;
+  final tol = 0.5 * cal.spacing;
+  return all.any((o) =>
+      !identical(o, b) &&
+      o.bandFrac >= 0.5 &&
+      (o.cx - mx) * (o.cx - mx) + (o.cy - my) * (o.cy - my) < tol * tol);
+}
+
+/// Fejlesztői naplózás (tesztekhez).
+bool kEngineDebug = false;
+void Function(String, List<int>)? debugDump;
+
 AnalysisResult analyze(Rgb img, TargetSpec spec, {int? expected = 15}) {
   final valid = validMask(img);
   final g = img.toGray();
@@ -197,10 +240,48 @@ AnalysisResult analyze(Rgb img, TargetSpec spec, {int? expected = 15}) {
   var vm = warpMask(valid, cal.a, cal.size);
   vm = erodeSquare(vm, 4);
   final am = anomalyMaps(can, vm, rm, spec);
-  final mask = holeMask(am, vm, spec, cal.spacing);
-  final blobs = findBlobs(mask, am, vm, spec, cal.spacing);
+  // A lyukkeresés küszöbei a legkisebb (4,5 mm-es) lövedékhez igazodnak, hogy
+  // nagyobb kaliber beállításánál se maradjon ki kisebbnek látszó lyuk.
+  final dspec = spec.pelletDiameterMm > 4.5 ? spec.copyWith(pelletDiameterMm: 4.5) : spec;
+  final mask = holeMask(am, vm, dspec, cal.spacing);
+  final blobs = findBlobs(mask, am, vm, dspec, cal.spacing);
   final rp = spec.pelletRadius * cal.spacing;
-  final holes = splitBlobs(blobs, rp, expected);
+  final notHoles = {for (final b in blobs) if (_notAHole(b, blobs, am, cal, spec)) b};
+  blobs.removeWhere(notHoles.contains);
+  if (kEngineDebug) {
+    void dump(String name, List<double> Function(int) f) {
+      final n = cal.size;
+      final hdr = 'P5 $n $n 255\n'.codeUnits;
+      final bytes = <int>[...hdr];
+      for (var i = 0; i < n * n; i++) {
+        bytes.add(f(i)[0].clamp(0, 255).toInt());
+      }
+      debugDump?.call(name, bytes);
+    }
+    dump('bright', (i) => [128 + am.bright[i]]);
+    dump('dark', (i) => [128 + am.dark[i]]);
+    dump('can', (i) => [can.d[i]]);
+    dump('mask', (i) => [mask.d[i] * 255.0]);
+    final a1 = math.pi * rp * rp;
+    for (final b in blobs) {
+      final (ox, oy) = cal.toOrig(b.cx, b.cy);
+      final ci = b.cy.toInt() * cal.size + b.cx.toInt();
+      // ignore: avoid_print
+      print('blob (${ox.round()},${oy.round()}) ${b.zone} A=${(b.area / a1).toStringAsFixed(2)} bf=${b.bandFrac.toStringAsFixed(2)} s=${b.strength.toStringAsFixed(0)} t=${am.t[ci].toStringAsFixed(2)} e=${b.elongation.toStringAsFixed(2)}');
+    }
+  }
+  // Csak a céltáblán belüli lyukak számítanak: a lapon lévő táblázat,
+  // felirat, csipesz vagy egy másik (szomszédos) céltábla lövései nem.
+  // Határ: a legkülső megtalált gyűrűvonal (+ fél lövedéknyi ráhagyás).
+  final kOut = cal.ringFits.keys.reduce(math.min);
+  final limit = math.min(spec.ringRadius(kOut), spec.blackRadius + 2.5) * cal.spacing + rp * 1.5;
+  final half = cal.size / 2;
+  // a céltáblán kívüli foltok a lyukméret becslését se zavarják
+  blobs.removeWhere((b) =>
+      math.sqrt((b.cx - half) * (b.cx - half) + (b.cy - half) * (b.cy - half)) > limit + rp * 2);
+  final holes = splitBlobs(blobs, rp, expected)
+      .where((h) => math.sqrt((h.x - half) * (h.x - half) + (h.y - half) * (h.y - half)) <= limit)
+      .toList();
   final geo = TargetGeometry(spec, cal.a, cal.ringFits, cal.spacing, cal.pxPerSpacingOrig);
   final shots = <DetectedShot>[];
   // A találati kör mérete a képen látható koromgyűrűhöz igazodik: a fehér
@@ -218,6 +299,8 @@ AnalysisResult analyze(Rgb img, TargetSpec spec, {int? expected = 15}) {
     final h = holes[i];
     final rc = measured[i];
     final sc = geo.scoreCanon(h.x, h.y, radiusPx: rc);
+    // a legkülső gyűrűn kívül eső folt nem találat (pl. szomszédos céltábla)
+    if (sc.score < kOut) continue;
     final (ox, oy) = cal.toOrig(h.x, h.y);
     final note = [if (h.reason.isNotEmpty) h.reason, if (sc.note.isNotEmpty) sc.note].join('; ');
     shots.add(DetectedShot(ox, oy, sc, h.uncertain, note, h.reason, rc == null ? null : rc * toOrigScale));

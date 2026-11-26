@@ -7,6 +7,11 @@ const _coverR = {'black': 1.3, 'white': 1.6};
 const _singleArea = {'black': 0.95, 'white': 2.2};
 // Egy szétbontott lövésre jutó minimális (normált) terület.
 const _minAreaPerShot = 0.8;
+// Nagy (kiskaliberes, szakadt szélű) lyukaknál a szakadt papírcafatok miatt
+// az alak kevésbé megbízható, ezért több terület kell egy újabb lövéshez.
+const _minAreaPerShotBig = 1.25;
+
+bool splitDebug = false;
 
 class Hole {
   final double x, y;
@@ -111,11 +116,12 @@ class _BlobModel {
   late final List<double> xs, ys;
   final double r;
   final double normArea;
+  final bool big;
   late final int nmax;
   final Map<int, (List<(double, double)>, double)> _cache = {};
   final math.Random rnd = math.Random(1234);
 
-  _BlobModel(Blob b, double rp, double a1)
+  _BlobModel(Blob b, double rp, double a1, [this.big = false])
       : r = _coverR[b.zone]! * rp,
         normArea = b.area / (_singleArea[b.zone]! * a1) {
     if (b.xs.length > 4000) {
@@ -149,16 +155,48 @@ class _BlobModel {
   }
 }
 
+/// A lyukak tényleges mérete zónánként (a névlegeshez képest, területarány).
+/// Nagyobb kaliber (pl. kiskaliber .22) vagy szakadt papír esetén a lyukak
+/// nagyobbak a névleges 4,5 mm-nél; ilyenkor a tipikus (medián) lyukméretet
+/// vesszük egy lövésnek, különben minden lyukat több lövésre bontanánk.
+Map<String, double> holeSizeFactor(List<Blob> blobs, double rp) {
+  final a1 = math.pi * rp * rp;
+  final out = <String, double>{};
+  for (final z in ['black', 'white']) {
+    final v = [
+      for (final b in blobs)
+        if (b.zone == z) b.area / (_singleArea[z]! * a1)
+    ]..sort();
+    final mid = v.where((x) => x > 0.4 && x < 5).toList();
+    if (mid.length < 4) {
+      out[z] = -1; // kevés adat: a másik zónáét használjuk
+      continue;
+    }
+    // alsó medián: az egymásba lőtt (nagy) foltok ne húzzák fel
+    final med = mid[(mid.length - 1) ~/ 3];
+    out[z] = med > 1.25 ? math.min(med, 3.0) : 1;
+  }
+  // ugyanaz a lövedék mindkét zónában: kevés adatnál a másikét vesszük át
+  if (out['white']! < 0) out['white'] = math.max(1, out['black']!);
+  if (out['black']! < 0) out['black'] = math.max(1, out['white']!);
+  return out;
+}
+
 List<Hole> splitBlobs(List<Blob> blobs, double rp, int? expected) {
   final a1 = math.pi * rp * rp;
-  final models = [for (final b in blobs) _BlobModel(b, rp, a1)];
+  final f = holeSizeFactor(blobs, rp);
+  final models = [
+    for (final b in blobs)
+      _BlobModel(b, rp * math.sqrt(f[b.zone]!), a1 * f[b.zone]!, f[b.zone]! > 1)
+  ];
   List<int> ns;
   if (expected == null) {
     // Csak a valódi lyukakat számoljuk: egy foltot akkor bontunk több lövésre,
     // ha az alakja (lefedettség) indokolja ÉS a területe is elég hozzá
     // (lövésenként legalább ~0,8 lyuknyi terület). Nincs elvárt darabszám.
     ns = [
-      for (final m in models) math.max(1, math.min(m.naturalN(), (m.normArea / _minAreaPerShot).floor()))
+      for (final m in models)
+        math.max(1, math.min(m.naturalN(), (m.normArea / (m.big ? _minAreaPerShotBig : _minAreaPerShot)).floor()))
     ];
   } else {
     ns = List<int>.filled(models.length, 1);
@@ -174,6 +212,14 @@ List<Hole> splitBlobs(List<Blob> blobs, double rp, int? expected) {
       }
       if (bi < 0) break;
       ns[bi]++;
+    }
+  }
+  if (splitDebug) {
+    // ignore: avoid_print
+    print('factor $f');
+    for (var i = 0; i < models.length; i++) {
+      // ignore: avoid_print
+      print('split ${blobs[i].zone} (${blobs[i].cx.round()},${blobs[i].cy.round()}) nA=${models[i].normArea.toStringAsFixed(2)} nat=${models[i].naturalN()} n=${ns[i]}');
     }
   }
   final holes = <Hole>[];

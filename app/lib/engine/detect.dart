@@ -18,13 +18,33 @@ class Blob {
   final String zone; // 'black' | 'white'
   final double bandFrac;
   final double strength;
+  /// Megnyúltság: a fő- és melléktengely szórásának aránya (kör ≈ 1).
+  double get elongation {
+    final n = xs.length;
+    var sxx = 0.0, syy = 0.0, sxy = 0.0;
+    for (var i = 0; i < n; i++) {
+      final dx = xs[i] - cx, dy = ys[i] - cy;
+      sxx += dx * dx;
+      syy += dy * dy;
+      sxy += dx * dy;
+    }
+    sxx /= n;
+    syy /= n;
+    sxy /= n;
+    final tr = sxx + syy, det = sxx * syy - sxy * sxy;
+    final disc = math.sqrt(math.max(0, tr * tr / 4 - det));
+    final l1 = tr / 2 + disc, l2 = math.max(1e-6, tr / 2 - disc);
+    return math.sqrt(l1 / l2);
+  }
   Blob(this.area, this.cx, this.cy, this.xs, this.ys, this.zone, this.bandFrac, this.strength);
 }
 
 class AnomalyMaps {
   final Float32List bright, dark, t, phi;
   final Mask band;
-  AnomalyMaps(this.bright, this.dark, this.t, this.phi, this.band);
+  /// A gyűrűszámok tengelyének szöge (a kiegyenesített képen).
+  final double labelTheta;
+  AnomalyMaps(this.bright, this.dark, this.t, this.phi, this.band, [this.labelTheta = 0]);
 }
 
 const double _dt = 1 / 120;
@@ -229,9 +249,10 @@ AnomalyMaps anomalyMaps(Gray g, Mask valid, RingModel rm, TargetSpec spec) {
   }
 
   final band = Mask(size, size);
+  var theta = 0.0;
   if (spec.labelRings.isNotEmpty) {
     final hh = spec.labelHalfHeight;
-    final theta = _labelAxisAngle(g, valid, rm, spec);
+    theta = _labelAxisAngle(g, valid, rm, spec);
     final twinX = Float32List(n)..fillRange(0, n, -10);
     final twinY = Float32List(n)..fillRange(0, n, -10);
     final cellId = Int16List(n);
@@ -321,11 +342,11 @@ AnomalyMaps anomalyMaps(Gray g, Mask valid, RingModel rm, TargetSpec spec) {
       dark[i] = 0;
     }
   }
-  return AnomalyMaps(bright, dark, tMap, phiMap, band);
+  return AnomalyMaps(bright, dark, tMap, phiMap, band, theta);
 }
 
 Mask holeMask(AnomalyMaps am, Mask valid, TargetSpec spec, double spacing,
-    {double tb = 45, double tw = 20}) {
+    {double tb = 45, double tw = 20, double fringeT = 35, double fringeD = 0.2}) {
   final size = valid.w;
   final n = size * size;
   final rp = spec.pelletRadius * spacing;
@@ -334,6 +355,15 @@ Mask holeMask(AnomalyMaps am, Mask valid, TargetSpec spec, double spacing,
     darkPos.d[i] = math.max(0, am.dark[i]);
   }
   final dsm = gaussianBlur(darkPos, rp * 0.4);
+  // Szakadt szélű lyuk a fekete részen: ha a lap mögött sötét a háttér, a lyuk
+  // belseje sötét marad, csak a kifelé hajló fehér papírcafatok világosak.
+  // Ezért a világos képpontok sűrűségét is nézzük: sok világos cafat egy
+  // lövésnyi területen = lyuk (a nyomtatás apró fehér pöttyei ritkák).
+  final fr = Gray(size, size);
+  for (var i = 0; i < n; i++) {
+    fr.d[i] = (am.bright[i] > fringeT && am.band.d[i] == 0) ? 1.0 : 0.0;
+  }
+  final dens = gaussianBlur(fr, rp * 0.8);
   var m = Mask(size, size);
   for (var i = 0; i < n; i++) {
     final on = (am.bright[i] > tb) || (dsm.d[i] > tw);
@@ -344,6 +374,33 @@ Mask holeMask(AnomalyMaps am, Mask valid, TargetSpec spec, double spacing,
   m = fillHoles(m);
   final ko = math.max(3, (rp * 0.6).toInt()) | 1;
   m = openDisk(m, kernelRadius(ko));
+  // A cafatsűrűség csak új (eddig nem talált) lyukakat adhat hozzá; a már
+  // megtalált lyukakat nem nagyítja meg (különben azokat túl sok lövésre bontanánk).
+  var mf = Mask(size, size);
+  for (var i = 0; i < n; i++) {
+    mf.d[i] = (dens.d[i] > fringeD && valid.d[i] != 0 && am.band.d[i] == 0) ? 1 : 0;
+  }
+  mf = openDisk(mf, kernelRadius(ko));
+  // csak a lövésnyi méretű, már megtalált foltok számítanak (az apró
+  // cafatdarabkák nem: azokat a findBlobs úgyis eldobná)
+  final mlab = connectedComponents(m);
+  final a1 = math.pi * rp * rp;
+  final bigL = {for (final c in mlab.comps) if (c.area >= 0.5 * a1) c.label};
+  final mBig = Mask(size, size);
+  for (var i = 0; i < n; i++) {
+    if (bigL.contains(mlab.lab[i])) mBig.d[i] = 1;
+  }
+  final near = dilateDisk(mBig, rp);
+  final lab = connectedComponents(mf);
+  final touches = <int>{};
+  for (var i = 0; i < n; i++) {
+    final l = lab.lab[i];
+    if (l != 0 && near.d[i] != 0) touches.add(l);
+  }
+  for (var i = 0; i < n; i++) {
+    final l = lab.lab[i];
+    if (l != 0 && !touches.contains(l)) m.d[i] = 1;
+  }
   return m;
 }
 
