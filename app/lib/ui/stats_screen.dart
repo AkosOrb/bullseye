@@ -385,7 +385,8 @@ class _TargetZoomPageState extends State<_TargetZoomPage> with SingleTickerProvi
                   ],
                   const SizedBox(height: 4),
                   Text(
-                    'Csippentéssel vagy dupla koppintással nagyíthatsz. A sárga kör a szórás, a kereszt a csoport közepe.',
+                    'Csippentéssel vagy dupla koppintással nagyíthatsz. A sárga kör a szórás, a sárga kereszt a csoport közepe, '
+                    'a zöld célkereszt a javasolt célzási pont.',
                     style: t.textTheme.bodySmall?.copyWith(color: kTaupe),
                   ),
                 ],
@@ -447,12 +448,31 @@ class _TargetPainter extends CustomPainter {
       canvas.drawCircle(gc, g.spread * k, ring);
       canvas.drawLine(gc - const Offset(7, 0), gc + const Offset(7, 0), ring);
       canvas.drawLine(gc - const Offset(0, 7), gc + const Offset(0, 7), ring);
+      if (g.hasAim) {
+        // javasolt célzási pont: fehér-sötét célkereszt, hogy fekete és fehér
+        // háttéren is látszódjon
+        final ap = at(g.aimX, g.aimY);
+        for (final (w, col) in [(4.0, const Color(0xFF1A1A1A)), (2.0, kAimColor)]) {
+          final pp = Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = w
+            ..color = col;
+          canvas.drawCircle(ap, 6, pp);
+          canvas.drawLine(ap - const Offset(11, 0), ap - const Offset(6, 0), pp);
+          canvas.drawLine(ap + const Offset(6, 0), ap + const Offset(11, 0), pp);
+          canvas.drawLine(ap - const Offset(0, 11), ap - const Offset(0, 6), pp);
+          canvas.drawLine(ap + const Offset(0, 6), ap + const Offset(0, 11), pp);
+        }
+      }
     }
   }
 
   @override
   bool shouldRepaint(covariant _TargetPainter old) => true;
 }
+
+/// A javasolt célzási pont jelölőszíne a találati képen.
+const kAimColor = Color(0xFF7FE0C8);
 
 /// A csoport közepének eltolódása MOA-ban 15 és 25 méterre (táblázat).
 class MoaTable extends StatelessWidget {
@@ -469,6 +489,35 @@ class MoaTable extends StatelessWidget {
       padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 4),
       child: Text(s, style: st, textAlign: end ? TextAlign.end : TextAlign.start),
     );
+    final table = _table(context, head, cell, f, c);
+    if (!group.hasAim) return table;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Padding(
+              padding: EdgeInsets.only(top: 2, right: 8),
+              child: Icon(Icons.gps_fixed, size: 20, color: kAimColor),
+            ),
+            Expanded(child: Text(group.aimText(), style: t.textTheme.bodyMedium)),
+          ],
+        ),
+        const SizedBox(height: 8),
+        table,
+      ],
+    );
+  }
+
+  Widget _table(
+    BuildContext context,
+    TextStyle? head,
+    TextStyle? cell,
+    String Function(double) f,
+    Widget Function(String, TextStyle?, {bool end}) c,
+  ) {
+    final t = Theme.of(context);
     return Semantics(
       label: 'Eltolódás szögpercben: ${group.moaOffsets.map((m) => m.summary).join('; ')}',
       excludeSemantics: true,

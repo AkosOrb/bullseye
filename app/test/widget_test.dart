@@ -75,4 +75,15 @@ void main() {
     expect(m[0].horizontalText, endsWith('jobbra'));
     expect(m[1].verticalText, endsWith('le'));
   });
+
+  test('javasolt célzási pont: a csoport közepének tükörképe', () {
+    final g = groupStats([(20.0, 10.0), (22.0, 12.0), (18.0, 8.0)])!;
+    expect(g.hasAim, isTrue);
+    expect(g.aimX, closeTo(-20, 1e-9));
+    expect(g.aimY, closeTo(-10, 1e-9));
+    expect(g.aimText(), contains('balra lent'));
+    expect(g.aimText(), contains('11-es gyűrűben'));
+    final c = groupStats([(1.0, 0.0), (-1.0, 0.0), (0.0, 1.0)])!;
+    expect(c.hasAim, isFalse);
+  });
 }

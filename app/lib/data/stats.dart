@@ -1,6 +1,7 @@
 // Statisztikák: körönkénti eloszlás, legjobb/leggyengébb lövés, szórásminta.
 import 'dart:math' as math;
 
+import '../engine/target.dart';
 import 'models.dart';
 
 class RingRow {
@@ -64,6 +65,27 @@ class MoaOffset {
       horizontal.abs() < 0.05 ? '0' : '${_fmt1(horizontal.abs())} ${horizontal > 0 ? 'jobbra' : 'balra'}';
   String get verticalText => vertical.abs() < 0.05 ? '0' : '${_fmt1(vertical.abs())} ${vertical > 0 ? 'fel' : 'le'}';
   String get summary => '$distM m: ${_fmt1(total)} MOA ($horizontalText, $verticalText)';
+}
+
+/// Javasolt célzási pont: a csoport közepének tükörképe a célközéppontra.
+/// Ha ide célzol, a csoport közepe (azonos szórással) a célközéppontba kerül.
+extension GroupAim on GroupStats {
+  /// Van-e értelme célzási pontot javasolni (elég lövés, és a csoport nincs középen).
+  bool get hasAim => n >= 3 && offset >= 3;
+  double get aimX => -meanX; // mm, jobbra +
+  double get aimY => -meanY; // mm, fel +
+
+  String aimText([TargetSpec spec = TargetSpec.mdlszGyorspont]) {
+    if (n < 3) return '';
+    if (!hasAim) return 'Javasolt célzási pont: a célközéppont (a csoport közepe már ott van).';
+    final a = math.atan2(aimY, aimX) * 180 / math.pi;
+    const names = ['jobbra', 'jobbra fent', 'fent', 'balra fent', 'balra', 'balra lent', 'lent', 'jobbra lent'];
+    final idx = (((a + 360) % 360 + 22.5) ~/ 45) % 8;
+    final d = offset / spec.ringSpacingMm;
+    final ring = (spec.ringCount + 1 - d.ceil()).clamp(1, spec.ringCount);
+    return 'Javasolt célzási pont: a középponttól kb. ${offset.toStringAsFixed(0)} mm-re ${names[idx]} '
+        '(a $ring-es gyűrűben). Így a csoport közepe a célközéppontba kerül.';
+  }
 }
 
 String _fmt1(double v) => v.toStringAsFixed(1).replaceAll('.', ',');
