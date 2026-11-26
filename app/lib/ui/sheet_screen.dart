@@ -91,6 +91,8 @@ class _SheetScreenState extends State<SheetScreen> with SingleTickerProviderStat
     final s = Shot(id: newId(), x: p.dx, y: p.dy, auto: false);
     setState(() {
       sheet.shots.add(s);
+      // nincs kötelező darabszám: a kézzel hozzáadott lövés is számít
+      if (sheet.shots.length > sheet.expectedShots) sheet.expectedShots = sheet.shots.length;
       _selected = s.id;
       _addMode = false;
     });
@@ -101,8 +103,10 @@ class _SheetScreenState extends State<SheetScreen> with SingleTickerProviderStat
     final s = _selectedShot;
     if (s == null) return;
     final idx = sheet.shots.indexOf(s);
+    final synced = sheet.shots.length == sheet.expectedShots;
     setState(() {
       sheet.shots.remove(s);
+      if (synced) sheet.expectedShots = sheet.shots.length;
       _selected = null;
       if (_resizedId == s.id) _resizedId = null;
     });
@@ -119,7 +123,10 @@ class _SheetScreenState extends State<SheetScreen> with SingleTickerProviderStat
       action: SnackBarAction(
         label: 'Visszavonás',
         onPressed: () {
-          setState(() => sheet.shots.insert(idx.clamp(0, sheet.shots.length), s));
+          setState(() {
+            sheet.shots.insert(idx.clamp(0, sheet.shots.length), s);
+            if (synced) sheet.expectedShots = sheet.shots.length;
+          });
           _save();
         },
       ),
@@ -233,7 +240,7 @@ class _SheetScreenState extends State<SheetScreen> with SingleTickerProviderStat
                               : kTaupe,
                       radius: 14,
                       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                      child: Text('${sheet.shots.length} / ${sheet.expectedShots} lövés',
+                      child: Text(diff == 0 ? '${sheet.shots.length} lövés' : '${sheet.shots.length} / ${sheet.expectedShots} lövés',
                           style: const TextStyle(fontWeight: FontWeight.w700)),
                     ),
                     if (checks.isNotEmpty) ...[
@@ -292,6 +299,21 @@ class _SheetScreenState extends State<SheetScreen> with SingleTickerProviderStat
                 icon: Icons.info_outline,
                 text: 'Nem szabályos lap: ${sheet.shots.length} lövés (szabályosan ${sheet.regulationShots}). '
                     'Az eredményt így is kiértékeltem.',
+              ),
+            )
+          else if (sheet.shots.length < sheet.regulationShots)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+              child: NoticeCard(
+                color: kYellow,
+                icon: Icons.info_outline,
+                text: '${sheet.shots.length} lövést találtam (szabályosan ${sheet.regulationShots}). '
+                    'Ha egy lyukban több lövés van, add hozzá a hiányzót.',
+                actionLabel: 'Hozzáadás',
+                onAction: () => setState(() {
+                  _addMode = true;
+                  _selected = null;
+                }),
               ),
             ),
           if (_busy) const LinearProgressIndicator(),

@@ -295,9 +295,10 @@ class _ProcessingScreenState extends State<ProcessingScreen> {
   Future<void> _run() async {
     setState(() => _error = null);
     final store = StoreScope.of(context);
-    final expected = store.settings.defaultShots;
     try {
-      final out = await analyzeInBackground(widget.bytes, store.settings.spec, expected);
+      // nincs elvárt lövésszám: csak a ténylegesen felismert találatokat jelöljük
+      final out = await analyzeInBackground(widget.bytes, store.settings.spec, null);
+      final expected = out.shots.length;
       if (!mounted) return;
       if (out.error != null) {
         setState(() => _error = out.error);

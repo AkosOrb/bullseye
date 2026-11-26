@@ -77,12 +77,14 @@ void main() {
       final g = gt[name] as Map<String, dynamic>;
       final (rgb, scale) = decodeForEngine(File('../testdata/$name').readAsBytesSync());
       final sw = Stopwatch()..start();
-      final res = analyze(rgb, TargetSpec.mdlszGyorspont, expected: g['shot_count'] as int);
+      final res = analyze(rgb, TargetSpec.mdlszGyorspont, expected: null);
       // ignore: avoid_print
       print('$name: ${res.total} (kézi ${g['total']}), ${res.shots.length} lövés, '
           '${res.shots.where((s) => s.flagged).length} jelölt, ${sw.elapsedMilliseconds} ms');
-      expect(res.shots.length, g['shot_count']);
-      expect((res.total - (g['total'] as int)).abs(), lessThanOrEqualTo(1));
+      // nincs elvárt darabszám: legfeljebb 1 eltérés, és a többlet lövés jelölt (ellenőrizendő)
+      final dn = res.shots.length - (g['shot_count'] as int);
+      expect(dn.abs(), lessThanOrEqualTo(1));
+      if (dn == 0) expect((res.total - (g['total'] as int)).abs(), lessThanOrEqualTo(1));
       // minden kézi lövéshez van közeli találat, és ha a pont eltér, jelölt
       final shots = (g['shots'] as List).cast<Map<String, dynamic>>();
       var wrongUnflagged = 0;
@@ -101,6 +103,21 @@ void main() {
         if (best!.score.score != t['score'] && !best.flagged) wrongUnflagged++;
       }
       expect(wrongUnflagged, lessThanOrEqualTo(1));
+      if (dn > 0) {
+        // a kézi lövésekhez nem rendelhető többlet találatok mind jelöltek
+        final used = <DetectedShot>{};
+        for (final t in shots) {
+          final tx = (t['x'] as num).toDouble() / scale, ty = (t['y'] as num).toDouble() / scale;
+          final best = (res.shots.where((s) => !used.contains(s)).toList()
+                ..sort((a, b) => ((a.x - tx) * (a.x - tx) + (a.y - ty) * (a.y - ty))
+                    .compareTo((b.x - tx) * (b.x - tx) + (b.y - ty) * (b.y - ty))))
+              .first;
+          used.add(best);
+        }
+        for (final s in res.shots.where((s) => !used.contains(s))) {
+          expect(s.flagged, isTrue);
+        }
+      }
     }, timeout: const Timeout(Duration(minutes: 3)));
   }
 }

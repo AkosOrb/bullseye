@@ -21,7 +21,7 @@ class AnalysisOutput {
   AnalysisOutput(this.jpeg, this.width, this.height, this.geometry, this.shots, this.error);
 }
 
-Future<AnalysisOutput> analyzeInBackground(Uint8List bytes, TargetSpec spec, int expected) async {
+Future<AnalysisOutput> analyzeInBackground(Uint8List bytes, TargetSpec spec, int? expected) async {
   if (kIsWeb) {
     // hagyjunk időt a folyamatjelző megjelenésére
     await Future<void>.delayed(const Duration(milliseconds: 300));
@@ -30,7 +30,7 @@ Future<AnalysisOutput> analyzeInBackground(Uint8List bytes, TargetSpec spec, int
   return Isolate.run(() => _run(bytes, spec, expected));
 }
 
-AnalysisOutput _run(Uint8List bytes, TargetSpec spec, int expected) {
+AnalysisOutput _run(Uint8List bytes, TargetSpec spec, int? expected) {
   {
     final (rgb, _) = decodeForEngine(bytes);
     final img = im.Image.fromBytes(width: rgb.w, height: rgb.h, bytes: rgb.d.buffer, numChannels: 3);

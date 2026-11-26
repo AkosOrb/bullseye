@@ -38,29 +38,6 @@ class SettingsScreen extends StatelessWidget {
                   onChanged: (v) => v == null ? null : update(copy(target: v)),
                 ),
               ),
-              const Divider(),
-              ListTile(
-                title: const Text('Lövések száma egy lapon'),
-                subtitle: Text(s.defaultShots > s.spec.regulationShots
-                    ? 'Ennyi lövést vár a felismerés. ${s.spec.regulationShots}-nél több nem szabályos, de kiértékelhető.'
-                    : 'Ennyi lövést vár a felismerés; eltérésnél szól.'),
-                trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-                  IconButton(
-                    tooltip: 'Kevesebb lövés',
-                    onPressed: s.defaultShots > 1 ? () => update(copy(shots: s.defaultShots - 1)) : null,
-                    icon: const Icon(Icons.remove_circle_outline),
-                  ),
-                  SizedBox(
-                    width: 32,
-                    child: Text('${s.defaultShots}', textAlign: TextAlign.center, style: t.textTheme.titleMedium),
-                  ),
-                  IconButton(
-                    tooltip: 'Több lövés',
-                    onPressed: s.defaultShots < 60 ? () => update(copy(shots: s.defaultShots + 1)) : null,
-                    icon: const Icon(Icons.add_circle_outline),
-                  ),
-                ]),
-              ),
             ]),
           ),
           const SectionHeader('Pontozási szabály'),

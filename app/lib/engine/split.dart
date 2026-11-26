@@ -5,6 +5,8 @@ import 'detect.dart';
 
 const _coverR = {'black': 1.3, 'white': 1.6};
 const _singleArea = {'black': 0.95, 'white': 2.2};
+// Egy szétbontott lövésre jutó minimális (normált) terület.
+const _minAreaPerShot = 0.8;
 
 class Hole {
   final double x, y;
@@ -152,7 +154,12 @@ List<Hole> splitBlobs(List<Blob> blobs, double rp, int? expected) {
   final models = [for (final b in blobs) _BlobModel(b, rp, a1)];
   List<int> ns;
   if (expected == null) {
-    ns = [for (final m in models) m.naturalN()];
+    // Csak a valódi lyukakat számoljuk: egy foltot akkor bontunk több lövésre,
+    // ha az alakja (lefedettség) indokolja ÉS a területe is elég hozzá
+    // (lövésenként legalább ~0,8 lyuknyi terület). Nincs elvárt darabszám.
+    ns = [
+      for (final m in models) math.max(1, math.min(m.naturalN(), (m.normArea / _minAreaPerShot).floor()))
+    ];
   } else {
     ns = List<int>.filled(models.length, 1);
     while (ns.fold<int>(0, (a, b) => a + b) < expected) {
@@ -175,8 +182,10 @@ List<Hole> splitBlobs(List<Blob> blobs, double rp, int? expected) {
     final n = ns[bi];
     final cen = m.centres(n).$1;
     final agree = m.naturalN() == n;
+    final cov = m.centres(n).$2;
     for (final (x, y) in cen) {
-      var unc = n > 1 && !agree;
+      // szétbontott lyuk: bizonytalan, ha az alak nem egyértelmű
+      var unc = n > 1 && (!agree || cov < 0.95);
       var reason = n > 1 ? 'összefolyó lyukakból bontva' : '';
       if (n == 1 && m.normArea > 1.7) {
         unc = true;
