@@ -42,14 +42,14 @@ class SettingsScreen extends StatelessWidget {
               const Divider(),
               ListTile(
                 title: const Text('Lövedék'),
-                subtitle: const Text('A lyukak méretéhez és a vonalérintéshez kell.'),
+                subtitle: const Text('A lyukak méretéhez és a vonalérintéshez kell (.22 LR = 5,6 mm).'),
               ),
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
                 child: SegmentedButton<double>(
-                  segments: const [
-                    ButtonSegment(value: 4.5, label: Text('4,5 mm légfegyver')),
-                    ButtonSegment(value: 5.6, label: Text('5,6 mm kiskaliber')),
+                  segments: [
+                    for (final (mm, name) in AppSettings.calibers)
+                      ButtonSegment(value: mm, label: Text(name)),
                   ],
                   selected: {s.pelletMm},
                   showSelectedIcon: false,
@@ -91,7 +91,7 @@ class SettingsScreen extends StatelessWidget {
               padding: const EdgeInsets.all(16),
               child: Text(
                 'A felismerés teljesen a telefonon fut, internet nélkül. Az eredmények és a fotók csak ezen az eszközön tárolódnak. '
-                'Gyűrűk: kívülről befelé 1–13 pont; lövedék: ${fmtNum(s.pelletMm)} mm.',
+                'Gyűrűk: kívülről befelé 1–13 pont; lövedék: ${AppSettings.calibers.firstWhere((c) => c.$1 == s.pelletMm).$2} (${fmtNum(s.pelletMm)} mm).',
                 style: t.textTheme.bodyMedium?.copyWith(color: t.colorScheme.onSurfaceVariant),
               ),
             ),

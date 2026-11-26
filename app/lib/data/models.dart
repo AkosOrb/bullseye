@@ -182,20 +182,26 @@ class Session {
       );
 }
 
+/// Csak a támogatott kaliberek egyike lehet; régi vagy ismeretlen érték: .22 LR.
+double _caliber(double? v) => v != null && (v - 9.0).abs() < 0.01 ? 9.0 : 5.6;
+
 class AppSettings {
   int defaultShots;
   String targetId;
   bool lineTouchCountsHigher;
   double borderlineMm;
-  /// Lövedékátmérő (mm): 4,5 légfegyver, 5,6 kiskaliber (.22).
+  /// Lövedékátmérő (mm): 5,6 (.22 LR) vagy 9 (9 mm).
   double pelletMm;
+
+  /// A választható kaliberek (mm, felirat).
+  static const calibers = [(5.6, '.22 LR'), (9.0, '9 mm')];
 
   AppSettings({
     this.defaultShots = 15,
     this.targetId = 'mdlsz_gyorspont',
     this.lineTouchCountsHigher = true,
     this.borderlineMm = 1.5,
-    this.pelletMm = 4.5,
+    this.pelletMm = 5.6,
   });
 
   TargetSpec specFor(String id) => TargetSpec.byId(id)
@@ -216,6 +222,6 @@ class AppSettings {
         targetId: j['targetId'] as String? ?? 'mdlsz_gyorspont',
         lineTouchCountsHigher: j['lineTouchCountsHigher'] as bool? ?? true,
         borderlineMm: (j['borderlineMm'] as num?)?.toDouble() ?? 1.5,
-        pelletMm: (j['pelletMm'] as num?)?.toDouble() ?? 4.5,
+        pelletMm: _caliber((j['pelletMm'] as num?)?.toDouble()),
       );
 }
