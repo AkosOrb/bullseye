@@ -9,6 +9,7 @@ import 'package:bullseye/engine/pipeline.dart';
 import 'package:bullseye/engine/target.dart';
 import 'package:bullseye/main.dart';
 import 'package:bullseye/ui/home.dart';
+import 'package:bullseye/ui/new_sheet.dart';
 import 'package:bullseye/ui/sheet_screen.dart';
 import 'package:bullseye/ui/session_screen.dart';
 import 'package:bullseye/ui/theme.dart';
@@ -23,7 +24,7 @@ Future<void> _loadFonts() async {
   final reg = File('assets/fonts/NotoSans-Regular.ttf').readAsBytesSync();
   final bold = File('assets/fonts/NotoSans-Bold.ttf').readAsBytesSync();
   final sg = [
-    for (final w in ['400Regular', '500Medium', '700Bold']) File('assets/fonts/SpaceGrotesk_$w.ttf').readAsBytesSync()
+    for (final w in ['400Regular', '500Medium', '700Bold']) File('assets/fonts/SpaceGrotesk_$w.ttf').readAsBytesSync(),
   ];
   final sgl = FontLoader('SpaceGrotesk');
   for (final b in sg) {
@@ -37,9 +38,11 @@ Future<void> _loadFonts() async {
     await l.load();
   }
   // ikonok
-  final iconPath = '${Platform.environment['FLUTTER_ROOT'] ?? '/opt/flutter'}/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf';
+  final iconPath =
+      '${Platform.environment['FLUTTER_ROOT'] ?? '/opt/flutter'}/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf';
   if (File(iconPath).existsSync()) {
-    final l = FontLoader('MaterialIcons')..addFont(Future.value(ByteData.view(File(iconPath).readAsBytesSync().buffer)));
+    final l = FontLoader('MaterialIcons')
+      ..addFont(Future.value(ByteData.view(File(iconPath).readAsBytesSync().buffer)));
     await l.load();
   }
 }
@@ -64,7 +67,8 @@ void main() {
         final res = analyze(rgb, TargetSpec.mdlszGyorspont, expected: 15);
         final jpg = im.encodeJpg(im.Image.fromBytes(width: rgb.w, height: rgb.h, bytes: rgb.d.buffer, numChannels: 3));
         await store.addSheet(session, jpg, rgb.w, rgb.h, res.geometry.toJson(), [
-          for (final s in res.shots) {'x': s.x, 'y': s.y, 'uncertain': s.uncertain, 'note': s.reason, if (s.radius != null) 'r': s.radius}
+          for (final s in res.shots)
+            {'x': s.x, 'y': s.y, 'uncertain': s.uncertain, 'note': s.reason, if (s.radius != null) 'r': s.radius},
         ], 15);
       }
     });
@@ -78,15 +82,43 @@ void main() {
   }
 
   Widget app(Widget home, {Brightness b = Brightness.light}) => StoreScope(
-        store: store,
-        child: MaterialApp(
-          debugShowCheckedModeBanner: false,
-          theme: buildTheme(Brightness.light).copyWith(textTheme: buildTheme(Brightness.light).textTheme.apply(fontFamily: 'NotoSans')),
-          darkTheme: buildTheme(Brightness.dark).copyWith(textTheme: buildTheme(Brightness.dark).textTheme.apply(fontFamily: 'NotoSans')),
-          themeMode: b == Brightness.light ? ThemeMode.light : ThemeMode.dark,
-          home: home,
-        ),
-      );
+    store: store,
+    child: MaterialApp(
+      debugShowCheckedModeBanner: false,
+      theme: buildTheme(Brightness.light)
+          .copyWith(textTheme: buildTheme(Brightness.light).textTheme.apply(fontFamily: 'NotoSans')),
+      darkTheme: buildTheme(Brightness.dark)
+          .copyWith(textTheme: buildTheme(Brightness.dark).textTheme.apply(fontFamily: 'NotoSans')),
+      themeMode: b == Brightness.light ? ThemeMode.light : ThemeMode.dark,
+      home: home,
+    ),
+  );
+
+  testWidgets('több kép kiértékelése egyszerre', (tester) async {
+    await setup(tester);
+    final blank = im.encodeJpg(im.Image(width: 800, height: 600)..clear(im.ColorRgb8(200, 200, 200)));
+    final images = [
+      File('../testdata/kk/9475.jpg').readAsBytesSync(),
+      blank,
+      File('../testdata/kk/9476.jpg').readAsBytesSync(),
+    ];
+    final session = store.sessions.first;
+    final before = session.sheets.length;
+    await tester.pumpWidget(app(BatchProcessingScreen(images: images, session: session)));
+    await tester.pump();
+    for (var i = 0; i < 120 && find.byType(LinearProgressIndicator).evaluate().isNotEmpty; i++) {
+      if (i == 2) {
+        await expectLater(find.byType(MaterialApp), matchesGoldenFile('screens/13_batch_running.png'));
+      }
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 500)));
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    await settle(tester);
+    expect(session.sheets.length, before + 2);
+    expect(find.textContaining('2 lap kiértékelve'), findsOneWidget);
+    expect(find.textContaining('1 képen nem sikerült'), findsOneWidget);
+    await expectLater(find.byType(MaterialApp), matchesGoldenFile('screens/14_batch_done.png'));
+  });
 
   testWidgets('kezdőképernyő', (tester) async {
     await setup(tester);
@@ -104,7 +136,9 @@ void main() {
     // lövés kijelölése
     final s = sheet.shots[5];
     final box = tester.getRect(find.byType(InteractiveViewer));
-    final fit = (box.width / sheet.imageW) < (box.height / sheet.imageH) ? box.width / sheet.imageW : box.height / sheet.imageH;
+    final fit = (box.width / sheet.imageW) < (box.height / sheet.imageH)
+        ? box.width / sheet.imageW
+        : box.height / sheet.imageH;
     final ox = box.left + (box.width - sheet.imageW * fit) / 2, oy = box.top + (box.height - sheet.imageH * fit) / 2;
     await tester.tapAt(Offset(ox + s.x * fit, oy + s.y * fit));
     await settle(tester);
@@ -120,7 +154,9 @@ void main() {
     await tester.pumpWidget(app(SheetScreen(sheet: sheet)));
     await settle(tester);
     final box = tester.getRect(find.byType(InteractiveViewer));
-    final fit = (box.width / sheet.imageW) < (box.height / sheet.imageH) ? box.width / sheet.imageW : box.height / sheet.imageH;
+    final fit = (box.width / sheet.imageW) < (box.height / sheet.imageH)
+        ? box.width / sheet.imageW
+        : box.height / sheet.imageH;
     final ox = box.left + (box.width - sheet.imageW * fit) / 2, oy = box.top + (box.height - sheet.imageH * fit) / 2;
     Future<void> tapShot(int i) async {
       final s = sheet.shots[i];
@@ -183,7 +219,9 @@ void main() {
     await tester.pumpWidget(app(SheetScreen(sheet: sheet)));
     await settle(tester);
     final box = tester.getRect(find.byType(InteractiveViewer));
-    final fit = (box.width / sheet.imageW) < (box.height / sheet.imageH) ? box.width / sheet.imageW : box.height / sheet.imageH;
+    final fit = (box.width / sheet.imageW) < (box.height / sheet.imageH)
+        ? box.width / sheet.imageW
+        : box.height / sheet.imageH;
     final ox = box.left + (box.width - sheet.imageW * fit) / 2, oy = box.top + (box.height - sheet.imageH * fit) / 2;
     final s = sheet.shots[2];
     await tester.tapAt(Offset(ox + s.x * fit, oy + s.y * fit));
@@ -209,7 +247,9 @@ void main() {
     await tester.pumpWidget(app(SheetScreen(sheet: sheet)));
     await settle(tester);
     final box = tester.getRect(find.byType(InteractiveViewer));
-    final fit = (box.width / sheet.imageW) < (box.height / sheet.imageH) ? box.width / sheet.imageW : box.height / sheet.imageH;
+    final fit = (box.width / sheet.imageW) < (box.height / sheet.imageH)
+        ? box.width / sheet.imageW
+        : box.height / sheet.imageH;
     final ox = box.left + (box.width - sheet.imageW * fit) / 2, oy = box.top + (box.height - sheet.imageH * fit) / 2;
     final iv = tester.widget<InteractiveViewer>(find.byType(InteractiveViewer));
     await tester.tapAt(Offset(ox + 8, oy + 8));

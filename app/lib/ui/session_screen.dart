@@ -126,7 +126,7 @@ class SessionScreen extends StatelessWidget {
                     children: [
                       for (var i = 0; i < sheets.length; i++) ...[
                         if (i > 0) const Divider(),
-                        _SheetRow(index: i + 1, sheet: sheets[i]),
+                        SheetRow(index: i + 1, sheet: sheets[i]),
                       ],
                     ],
                   ),
@@ -233,8 +233,9 @@ class SessionScreen extends StatelessWidget {
   }
 }
 
-class _SheetRow extends StatelessWidget {
-  const _SheetRow({required this.index, required this.sheet});
+/// Egy lap sora a listákban (bélyegkép, név, pontszám).
+class SheetRow extends StatelessWidget {
+  const SheetRow({super.key, required this.index, required this.sheet});
   final int index;
   final Sheet sheet;
   @override

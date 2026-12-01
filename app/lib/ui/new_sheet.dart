@@ -9,6 +9,7 @@ import 'package:material_ui/material_ui.dart';
 import '../data/models.dart';
 import '../data/store.dart';
 import '../services/analysis.dart';
+import 'session_screen.dart' show SheetRow;
 import 'sheet_screen.dart';
 
 enum SheetSource { camera, gallery }
@@ -18,6 +19,12 @@ enum SheetSource { camera, gallery }
 /// oldalon dolgozik, így a teljes méretű kép beolvasása csak lassítana.
 Future<XFile?> pickTargetPhoto(ImageSource source) =>
     ImagePicker().pickImage(source: source, maxWidth: 2400, maxHeight: 2400);
+
+/// Egy vagy több kép választása a galériából (ugyanazzal a kicsinyítéssel).
+Future<List<Uint8List>> pickGalleryPhotos() async {
+  final files = await ImagePicker().pickMultiImage(maxWidth: 2400, maxHeight: 2400);
+  return [for (final f in files) await f.readAsBytes()];
+}
 
 /// Új lap felvétele. Ha [session] nincs megadva, a mai edzéshez kerül.
 Future<void> startNewSheet(BuildContext context, {Session? session, SheetSource? source}) async {
@@ -36,7 +43,8 @@ Future<void> startNewSheet(BuildContext context, {Session? session, SheetSource?
           ),
           ListTile(
             leading: const Icon(Icons.photo_library_outlined),
-            title: const Text('Kép választása a galériából'),
+            title: const Text('Képek választása a galériából'),
+            subtitle: const Text('Egyszerre több lap is kiválasztható'),
             onTap: () => Navigator.pop(ctx, SheetSource.gallery),
           ),
           const SizedBox(height: 8),
@@ -45,21 +53,24 @@ Future<void> startNewSheet(BuildContext context, {Session? session, SheetSource?
     ),
   );
   if (source == null || !context.mounted) return;
-  Uint8List? bytes;
+  List<Uint8List> images;
   if (source == SheetSource.camera && kIsWeb) {
     // Böngészőben a telefon saját kamerája nyílik meg.
     final f = await pickTargetPhoto(ImageSource.camera);
-    bytes = await f?.readAsBytes();
+    images = [if (f != null) await f.readAsBytes()];
   } else if (source == SheetSource.camera) {
-    bytes = await Navigator.of(context).push<Uint8List>(MaterialPageRoute(builder: (_) => const CaptureScreen()));
+    images =
+        await Navigator.of(context).push<List<Uint8List>>(MaterialPageRoute(builder: (_) => const CaptureScreen())) ??
+        const [];
   } else {
-    final f = await pickTargetPhoto(ImageSource.gallery);
-    bytes = await f?.readAsBytes();
+    images = await pickGalleryPhotos();
   }
-  if (bytes == null || !context.mounted) return;
+  if (images.isEmpty || !context.mounted) return;
   await Navigator.of(context).push(
     MaterialPageRoute(
-      builder: (_) => ProcessingScreen(bytes: bytes!, session: session),
+      builder: (_) => images.length == 1
+          ? ProcessingScreen(bytes: images.single, session: session)
+          : BatchProcessingScreen(images: images, session: session),
     ),
   );
 }
@@ -140,7 +151,7 @@ class _CaptureScreenState extends State<CaptureScreen> with WidgetsBindingObserv
     try {
       final f = await c.takePicture();
       final b = await f.readAsBytes();
-      if (mounted) Navigator.of(context).pop(b);
+      if (mounted) Navigator.of(context).pop([b]);
     } catch (_) {
       if (mounted) {
         setState(() => _busy = false);
@@ -151,9 +162,8 @@ class _CaptureScreenState extends State<CaptureScreen> with WidgetsBindingObserv
   }
 
   Future<void> _gallery() async {
-    final f = await pickTargetPhoto(ImageSource.gallery);
-    final b = await f?.readAsBytes();
-    if (b != null && mounted) Navigator.of(context).pop(b);
+    final images = await pickGalleryPhotos();
+    if (images.isNotEmpty && mounted) Navigator.of(context).pop(images);
   }
 
   Future<void> _toggleFlash() async {
@@ -233,7 +243,7 @@ class _CaptureScreenState extends State<CaptureScreen> with WidgetsBindingObserv
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
                   IconButton(
-                    tooltip: 'Kép választása a galériából',
+                    tooltip: 'Képek választása a galériából',
                     iconSize: 28,
                     color: Colors.white,
                     icon: const Icon(Icons.photo_library_outlined),
@@ -401,6 +411,158 @@ class _ProcessingScreenState extends State<ProcessingScreen> {
                     TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Vissza')),
                   ],
                 ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Több kép kiértékelése egymás után. A sikeres lapok azonnal az edzéshez
+/// kerülnek; a végén összesítő mutatja a lapokat és a sikertelen képeket.
+class BatchProcessingScreen extends StatefulWidget {
+  const BatchProcessingScreen({super.key, required this.images, this.session});
+  final List<Uint8List> images;
+  final Session? session;
+  @override
+  State<BatchProcessingScreen> createState() => _BatchProcessingScreenState();
+}
+
+class _BatchItem {
+  final Uint8List bytes;
+  Sheet? sheet;
+  String? error;
+  bool done = false;
+  _BatchItem(this.bytes);
+}
+
+class _BatchProcessingScreenState extends State<BatchProcessingScreen> {
+  late final List<_BatchItem> _items = [for (final b in widget.images) _BatchItem(b)];
+  late Session _session;
+  bool _running = true;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _run());
+  }
+
+  Future<void> _run() async {
+    final store = StoreScope.of(context);
+    _session = widget.session ?? store.todaySession();
+    for (final it in _items) {
+      if (!mounted) return;
+      try {
+        final out = await analyzeInBackground(it.bytes, store.settings.spec, null);
+        if (out.error != null) {
+          it.error = out.error;
+        } else {
+          it.sheet = await store.addSheet(
+            _session,
+            out.jpeg,
+            out.width,
+            out.height,
+            out.geometry,
+            out.shots,
+            out.shots.length,
+          );
+        }
+      } catch (e) {
+        it.error = 'A kép feldolgozása nem sikerült: $e';
+      }
+      it.done = true;
+      if (mounted) setState(() {});
+    }
+    if (mounted) setState(() => _running = false);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context);
+    final n = _items.length;
+    final finished = _items.where((i) => i.done).length;
+    final ok = _items.where((i) => i.sheet != null).toList();
+    final failed = [
+      for (var i = 0; i < n; i++)
+        if (_items[i].error != null) i,
+    ];
+    final total = ok.fold<int>(0, (a, i) => a + i.sheet!.total);
+    return PopScope(
+      canPop: !_running,
+      child: Scaffold(
+        appBar: AppBar(
+          title: Text(_running ? 'Kiértékelés: ${finished + 1}/$n' : 'Kiértékelés kész'),
+          automaticallyImplyLeading: !_running,
+        ),
+        body: ListView(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+          children: [
+            if (_running) ...[
+              LinearProgressIndicator(value: finished / n),
+              const SizedBox(height: 12),
+              Text('Találatok keresése a(z) ${finished + 1}. képen…', style: t.textTheme.titleMedium),
+              const SizedBox(height: 4),
+              Text(
+                'A kész lapok már bekerültek az edzésbe. Képenként néhány másodperc.',
+                style: t.textTheme.bodyMedium?.copyWith(color: t.colorScheme.onSurfaceVariant),
+              ),
+            ] else ...[
+              Text('${ok.length} lap kiértékelve, összesen $total pont', style: t.textTheme.titleLarge),
+              if (failed.isNotEmpty) ...[
+                const SizedBox(height: 4),
+                Text(
+                  '${failed.length} képen nem sikerült felismerni a lőlapot.',
+                  style: t.textTheme.bodyMedium?.copyWith(color: t.colorScheme.error),
+                ),
+              ],
+            ],
+            const SizedBox(height: 16),
+            if (ok.isNotEmpty)
+              Card(
+                clipBehavior: Clip.antiAlias,
+                child: Column(
+                  children: [
+                    for (var i = 0; i < ok.length; i++) ...[
+                      if (i > 0) const Divider(),
+                      SheetRow(index: _session.sheets.indexOf(ok[i].sheet!) + 1, sheet: ok[i].sheet!),
+                    ],
+                  ],
+                ),
+              ),
+            if (failed.isNotEmpty) ...[
+              const SizedBox(height: 16),
+              Card(
+                clipBehavior: Clip.antiAlias,
+                child: Column(
+                  children: [
+                    for (var j = 0; j < failed.length; j++) ...[
+                      if (j > 0) const Divider(),
+                      ListTile(
+                        leading: ClipRRect(
+                          borderRadius: BorderRadius.circular(6),
+                          child: SizedBox(
+                            width: 48,
+                            height: 48,
+                            child: Image.memory(_items[failed[j]].bytes, fit: BoxFit.cover, cacheWidth: 144),
+                          ),
+                        ),
+                        title: Text('${failed[j] + 1}. kép: nem sikerült'),
+                        subtitle: Text(_items[failed[j]].error!),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                'Tipp: fotózz merőlegesen, egyenletes fényben, és a teljes fekete korong legyen a képen.',
+                style: t.textTheme.bodySmall?.copyWith(color: t.colorScheme.onSurfaceVariant),
+              ),
+            ],
+            if (!_running) ...[
+              const SizedBox(height: 24),
+              FilledButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Vissza az edzéshez')),
+            ],
+          ],
         ),
       ),
     );
