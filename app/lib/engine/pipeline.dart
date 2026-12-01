@@ -40,15 +40,30 @@ class TargetGeometry {
     return (cx, cy);
   }();
 
-  TargetGeometry(this.spec, this.toCanon, this.ringFits, this.spacing, this.pxPerSpacingOrig,
-      {this.adjDx = 0, this.adjDy = 0, this.adjScale = 1});
+  TargetGeometry(
+    this.spec,
+    this.toCanon,
+    this.ringFits,
+    this.spacing,
+    this.pxPerSpacingOrig, {
+    this.adjDx = 0,
+    this.adjDy = 0,
+    this.adjScale = 1,
+  });
 
-  TargetGeometry withSpec(TargetSpec s) => TargetGeometry(s, toCanon, ringFits, spacing, pxPerSpacingOrig,
-      adjDx: adjDx, adjDy: adjDy, adjScale: adjScale);
+  TargetGeometry withSpec(TargetSpec s) =>
+      TargetGeometry(s, toCanon, ringFits, spacing, pxPerSpacingOrig, adjDx: adjDx, adjDy: adjDy, adjScale: adjScale);
 
-  TargetGeometry withAdjust({double? dx, double? dy, double? scale}) =>
-      TargetGeometry(spec, toCanon, ringFits, spacing, pxPerSpacingOrig,
-          adjDx: dx ?? adjDx, adjDy: dy ?? adjDy, adjScale: scale ?? adjScale);
+  TargetGeometry withAdjust({double? dx, double? dy, double? scale}) => TargetGeometry(
+    spec,
+    toCanon,
+    ringFits,
+    spacing,
+    pxPerSpacingOrig,
+    adjDx: dx ?? adjDx,
+    adjDy: dy ?? adjDy,
+    adjScale: scale ?? adjScale,
+  );
 
   bool get adjusted => adjDx != 0 || adjDy != 0 || adjScale != 1;
 
@@ -100,7 +115,7 @@ class TargetGeometry {
           final a = i * 2 * math.pi / n;
           final (ax, ay) = _adjust(cx + (r + hw) * math.cos(a), cy + (r + hw) * math.sin(a));
           return _toOrig.apply(ax, ay);
-        }()
+        }(),
     ];
   }
 
@@ -114,7 +129,8 @@ class TargetGeometry {
     final (x, y) = _unadjust(xa, ya);
     // A gyűrűmodell terében 1 px = mmPerCanonPx mm (a gyűrűtávolság definíció szerint
     // 8 mm); a képen mért sugarat a kézi nagyítással visszaosztjuk.
-    final rp = (radiusPx == null ? spec.pelletRadius * spacing : radiusPx / adjScale) +
+    final rp =
+        (radiusPx == null ? spec.pelletRadius * spacing : radiusPx / adjScale) +
         spec.edgeToleranceMm / spec.ringSpacingMm * spacing;
     final thr = spec.lineTouchCountsHigher ? rp : 0.0;
     var best = 0;
@@ -133,33 +149,43 @@ class TargetGeometry {
     if (nearHi) notes.add('${_fmt(gapMm)} mm-re a ${best + 1}-es gyűrűtől');
     if (nearLo) notes.add('csak ${_fmt(depthMm)} mm-rel érinti a $best-es gyűrűt');
     final (ccx, ccy, _) = _rm.ringCircle(spec.ringCount);
-    return ShotScore(best, gapMm, depthMm, nearHi || nearLo, notes.join('; '),
-        (x - ccx) * mm, -(y - ccy) * mm);
+    return ShotScore(best, gapMm, depthMm, nearHi || nearLo, notes.join('; '), (x - ccx) * mm, -(y - ccy) * mm);
   }
 
   Map<String, dynamic> toJson() => {
-        'target': spec.id,
-        'toCanon': toCanon.toList(),
-        'spacing': spacing,
-        'pxPerSpacingOrig': pxPerSpacingOrig,
-        if (adjusted) 'adj': [adjDx, adjDy, adjScale],
-        'rings': {
-          for (final e in ringFits.entries)
-            '${e.key}': [e.value.cx, e.value.cy, e.value.r, e.value.n, e.value.halfWidth]
-        },
-      };
+    'target': spec.id,
+    'toCanon': toCanon.toList(),
+    'spacing': spacing,
+    'pxPerSpacingOrig': pxPerSpacingOrig,
+    if (adjusted) 'adj': [adjDx, adjDy, adjScale],
+    'rings': {
+      for (final e in ringFits.entries) '${e.key}': [e.value.cx, e.value.cy, e.value.r, e.value.n, e.value.halfWidth],
+    },
+  };
 
   static TargetGeometry fromJson(Map<String, dynamic> j, {TargetSpec? spec}) {
     final rings = <int, RingFit>{};
     (j['rings'] as Map).forEach((k, v) {
       final l = v as List;
-      rings[int.parse(k as String)] = RingFit((l[0] as num).toDouble(), (l[1] as num).toDouble(),
-          (l[2] as num).toDouble(), (l[3] as num).toInt(), (l[4] as num).toDouble());
+      rings[int.parse(k as String)] = RingFit(
+        (l[0] as num).toDouble(),
+        (l[1] as num).toDouble(),
+        (l[2] as num).toDouble(),
+        (l[3] as num).toInt(),
+        (l[4] as num).toDouble(),
+      );
     });
     final adj = (j['adj'] as List?)?.map((v) => (v as num).toDouble()).toList();
-    return TargetGeometry(spec ?? TargetSpec.byId(j['target'] as String), Affine.fromList(j['toCanon'] as List),
-        rings, (j['spacing'] as num).toDouble(), (j['pxPerSpacingOrig'] as num).toDouble(),
-        adjDx: adj?[0] ?? 0, adjDy: adj?[1] ?? 0, adjScale: adj?[2] ?? 1);
+    return TargetGeometry(
+      spec ?? TargetSpec.byId(j['target'] as String),
+      Affine.fromList(j['toCanon'] as List),
+      rings,
+      (j['spacing'] as num).toDouble(),
+      (j['pxPerSpacingOrig'] as num).toDouble(),
+      adjDx: adj?[0] ?? 0,
+      adjDy: adj?[1] ?? 0,
+      adjScale: adj?[2] ?? 1,
+    );
   }
 }
 
@@ -221,10 +247,9 @@ bool _notAHole(Blob b, List<Blob> all, AnomalyMaps am, Calibration cal, TargetSp
   final d = (b.cx - c) * ux + (b.cy - c) * uy;
   final mx = b.cx - 2 * d * ux, my = b.cy - 2 * d * uy;
   final tol = 0.5 * cal.spacing;
-  return all.any((o) =>
-      !identical(o, b) &&
-      o.bandFrac >= 0.5 &&
-      (o.cx - mx) * (o.cx - mx) + (o.cy - my) * (o.cy - my) < tol * tol);
+  return all.any(
+    (o) => !identical(o, b) && o.bandFrac >= 0.5 && (o.cx - mx) * (o.cx - mx) + (o.cy - my) * (o.cy - my) < tol * tol,
+  );
 }
 
 /// Fejlesztői naplózás (tesztekhez).
@@ -232,22 +257,32 @@ bool kEngineDebug = false;
 void Function(String, List<int>)? debugDump;
 
 AnalysisResult analyze(Rgb img, TargetSpec spec, {int? expected = 15}) {
+  tlap('_');
   final valid = validMask(img);
   final g = img.toGray();
+  tlap('gray');
   final cal = calibrate(g, valid, spec);
+  tlap('calibrate');
   final rm = RingModel(cal, spec);
-  final can = warpAffine(g, cal.a, cal.size);
-  var vm = warpMask(valid, cal.a, cal.size);
+  final can = cal.canon ?? warpAffine(g, cal.a, cal.size);
+  var vm = cal.canonValid ?? warpMask(valid, cal.a, cal.size);
   vm = erodeSquare(vm, 4);
+  tlap('warp');
   final am = anomalyMaps(can, vm, rm, spec);
+  tlap('anomaly');
   // A lyukkeresés küszöbei a legkisebb (4,5 mm-es) lövedékhez igazodnak, hogy
   // nagyobb kaliber beállításánál se maradjon ki kisebbnek látszó lyuk.
   final dspec = spec.pelletDiameterMm > 4.5 ? spec.copyWith(pelletDiameterMm: 4.5) : spec;
   final mask = holeMask(am, vm, dspec, cal.spacing);
+  tlap('holeMask');
   final blobs = findBlobs(mask, am, vm, dspec, cal.spacing);
   final rp = spec.pelletRadius * cal.spacing;
-  final notHoles = {for (final b in blobs) if (_notAHole(b, blobs, am, cal, spec)) b};
+  final notHoles = {
+    for (final b in blobs)
+      if (_notAHole(b, blobs, am, cal, spec)) b,
+  };
   blobs.removeWhere(notHoles.contains);
+  tlap('blobs');
   if (kEngineDebug) {
     void dump(String name, List<double> Function(int) f) {
       final n = cal.size;
@@ -258,6 +293,7 @@ AnalysisResult analyze(Rgb img, TargetSpec spec, {int? expected = 15}) {
       }
       debugDump?.call(name, bytes);
     }
+
     dump('bright', (i) => [128 + am.bright[i]]);
     dump('dark', (i) => [128 + am.dark[i]]);
     dump('can', (i) => [can.d[i]]);
@@ -267,7 +303,9 @@ AnalysisResult analyze(Rgb img, TargetSpec spec, {int? expected = 15}) {
       final (ox, oy) = cal.toOrig(b.cx, b.cy);
       final ci = b.cy.toInt() * cal.size + b.cx.toInt();
       // ignore: avoid_print
-      print('blob (${ox.round()},${oy.round()}) ${b.zone} A=${(b.area / a1).toStringAsFixed(2)} bf=${b.bandFrac.toStringAsFixed(2)} s=${b.strength.toStringAsFixed(0)} t=${am.t[ci].toStringAsFixed(2)} e=${b.elongation.toStringAsFixed(2)}');
+      print(
+        'blob (${ox.round()},${oy.round()}) ${b.zone} A=${(b.area / a1).toStringAsFixed(2)} bf=${b.bandFrac.toStringAsFixed(2)} s=${b.strength.toStringAsFixed(0)} t=${am.t[ci].toStringAsFixed(2)} e=${b.elongation.toStringAsFixed(2)}',
+      );
     }
   }
   // Csak a céltáblán belüli lyukak számítanak: a lapon lévő táblázat,
@@ -277,11 +315,13 @@ AnalysisResult analyze(Rgb img, TargetSpec spec, {int? expected = 15}) {
   final limit = math.min(spec.ringRadius(kOut), spec.blackRadius + 2.5) * cal.spacing + rp * 1.5;
   final half = cal.size / 2;
   // a céltáblán kívüli foltok a lyukméret becslését se zavarják
-  blobs.removeWhere((b) =>
-      math.sqrt((b.cx - half) * (b.cx - half) + (b.cy - half) * (b.cy - half)) > limit + rp * 2);
-  final holes = splitBlobs(blobs, rp, expected)
-      .where((h) => math.sqrt((h.x - half) * (h.x - half) + (h.y - half) * (h.y - half)) <= limit)
-      .toList();
+  blobs.removeWhere((b) => math.sqrt((b.cx - half) * (b.cx - half) + (b.cy - half) * (b.cy - half)) > limit + rp * 2);
+  final holes = splitBlobs(
+    blobs,
+    rp,
+    expected,
+  ).where((h) => math.sqrt((h.x - half) * (h.x - half) + (h.y - half) * (h.y - half)) <= limit).toList();
+  tlap('split');
   final geo = TargetGeometry(spec, cal.a, cal.ringFits, cal.spacing, cal.pxPerSpacingOrig);
   final shots = <DetectedShot>[];
   // A találati kör mérete a képen látható koromgyűrűhöz igazodik: a fehér
@@ -291,9 +331,7 @@ AnalysisResult analyze(Rgb img, TargetSpec spec, {int? expected = 15}) {
   final measured = <double?>[];
   for (final h in holes) {
     final b = blobs[h.blobIndex];
-    measured.add(b.zone == 'white' && h.nInBlob == 1
-        ? measureHoleRadius(am.dark, vm, cal.size, h.x, h.y, rp)
-        : null);
+    measured.add(b.zone == 'white' && h.nInBlob == 1 ? measureHoleRadius(am.dark, vm, cal.size, h.x, h.y, rp) : null);
   }
   for (var i = 0; i < holes.length; i++) {
     final h = holes[i];
@@ -311,5 +349,6 @@ AnalysisResult analyze(Rgb img, TargetSpec spec, {int? expected = 15}) {
     final ra = (a.y / row).round(), rb = (b.y / row).round();
     return ra != rb ? ra.compareTo(rb) : a.x.compareTo(b.x);
   });
+  tlap('score');
   return AnalysisResult(geo, shots, expected);
 }

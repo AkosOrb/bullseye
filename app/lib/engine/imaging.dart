@@ -6,6 +6,16 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 
 /// Egycsatornás lebegőpontos kép.
+/// Fejlesztői időmérés: ha nem null, a motor lépésenként ide írja az ezredmásodperceket.
+Map<String, int>? engineTimings;
+final Stopwatch _tsw = Stopwatch()..start();
+
+/// Részidő rögzítése [engineTimings]-be (az előző hívás óta eltelt idő).
+void tlap(String k) {
+  if (engineTimings != null) engineTimings![k] = (engineTimings![k] ?? 0) + _tsw.elapsedMilliseconds;
+  _tsw.reset();
+}
+
 class Gray {
   final int w;
   final int h;
@@ -123,8 +133,8 @@ Float32List _gaussKernel(double sigma) {
 Gray gaussianBlur(Gray src, double sigma) {
   final k = _gaussKernel(sigma);
   final r = k.length ~/ 2;
+  final kl = k.length;
   final w = src.w, h = src.h;
-  final tmp = Float32List(w * h);
   final out = Gray(w, h);
   int refl(int i, int n) {
     if (n == 1) return 0;
@@ -135,23 +145,66 @@ Gray gaussianBlur(Gray src, double sigma) {
     return i;
   }
 
+  // Soronként: a sort tükrözött szélekkel egy pufferbe másoljuk, így a belső
+  // ciklusban nincs szélkezelés. (Az összegzés sorrendje a régivel azonos.)
+  final line = Float32List(w + 2 * r);
+  final tmp = Float32List(w * h);
+  final sd = src.d, od = out.d;
+  // csupa nulla sorokat kihagyjuk (pl. ritka bináris képnél): ott az eredmény is 0
+  final nz = Uint8List(h);
   for (var y = 0; y < h; y++) {
     final row = y * w;
+    var any = false;
     for (var x = 0; x < w; x++) {
-      var s = 0.0;
-      for (var i = -r; i <= r; i++) {
-        s += k[i + r] * src.d[row + refl(x + i, w)];
+      if (sd[row + x] != 0) {
+        any = true;
+        break;
+      }
+    }
+    if (!any) continue;
+    nz[y] = 1;
+    for (var i = -r; i < w + r; i++) {
+      line[i + r] = sd[row + ((i >= 0 && i < w) ? i : refl(i, w))];
+    }
+    // a magfüggvény szimmetrikus: a tükörpárokat egy szorzással vesszük
+    final kc = k[r];
+    for (var x = 0; x < w; x++) {
+      var s = kc * line[x + r];
+      for (var j = 0; j < r; j++) {
+        s += k[j] * (line[x + j] + line[x + kl - 1 - j]);
       }
       tmp[row + x] = s;
     }
   }
+  // Függőlegesen soronként haladunk (gyorsítótár-barát); képpontonként az
+  // összegzés sorrendje ugyanaz, mint oszloponként számolva.
+  final acc = Float64List(w);
   for (var y = 0; y < h; y++) {
-    for (var x = 0; x < w; x++) {
-      var s = 0.0;
-      for (var i = -r; i <= r; i++) {
-        s += k[i + r] * tmp[refl(y + i, h) * w + x];
+    acc.fillRange(0, w, 0.0);
+    int rowOf(int yy) => ((yy >= 0 && yy < h) ? yy : refl(yy, h));
+    for (var j = 0; j <= r; j++) {
+      final ya = rowOf(y + j - r);
+      if (j == r) {
+        if (nz[ya] == 0) continue;
+        final ra = ya * w;
+        final kj = k[j];
+        for (var x = 0; x < w; x++) {
+          acc[x] += kj * tmp[ra + x];
+        }
+        continue;
       }
-      out.d[y * w + x] = s;
+      final yb = rowOf(y + r - j);
+      final za = nz[ya] != 0, zb = nz[yb] != 0;
+      if (!za && !zb) continue;
+      final ra = ya * w, rb = yb * w;
+      final kj = k[j];
+      for (var x = 0; x < w; x++) {
+        acc[x] += kj * (tmp[ra + x] + tmp[rb + x]);
+      }
+    }
+    final o = y * w;
+    for (var x = 0; x < w; x++) {
+      od[o + x] = acc[x];
     }
   }
   return out;
@@ -162,24 +215,46 @@ Gray minMaxFilter(Gray src, int rad, {required bool isMax}) {
   final w = src.w, h = src.h;
   final tmp = Float32List(w * h);
   final out = Gray(w, h);
+  final sd = src.d, od = out.d;
   for (var y = 0; y < h; y++) {
+    final row = y * w;
     for (var x = 0; x < w; x++) {
-      var v = isMax ? -double.infinity : double.infinity;
-      for (var i = math.max(0, x - rad); i <= math.min(w - 1, x + rad); i++) {
-        final s = src.d[y * w + i];
-        if (isMax ? s > v : s < v) v = s;
+      final i0 = math.max(0, x - rad), i1 = math.min(w - 1, x + rad);
+      var v = sd[row + i0];
+      if (isMax) {
+        for (var i = i0 + 1; i <= i1; i++) {
+          final s = sd[row + i];
+          if (s > v) v = s;
+        }
+      } else {
+        for (var i = i0 + 1; i <= i1; i++) {
+          final s = sd[row + i];
+          if (s < v) v = s;
+        }
       }
-      tmp[y * w + x] = v;
+      tmp[row + x] = v;
     }
   }
+  // függőlegesen soronként haladunk (gyorsítótár-barát)
   for (var y = 0; y < h; y++) {
+    final i0 = math.max(0, y - rad), i1 = math.min(h - 1, y + rad);
+    final o = y * w;
     for (var x = 0; x < w; x++) {
-      var v = isMax ? -double.infinity : double.infinity;
-      for (var i = math.max(0, y - rad); i <= math.min(h - 1, y + rad); i++) {
-        final s = tmp[i * w + x];
-        if (isMax ? s > v : s < v) v = s;
+      od[o + x] = tmp[i0 * w + x];
+    }
+    for (var i = i0 + 1; i <= i1; i++) {
+      final r = i * w;
+      if (isMax) {
+        for (var x = 0; x < w; x++) {
+          final s = tmp[r + x];
+          if (s > od[o + x]) od[o + x] = s;
+        }
+      } else {
+        for (var x = 0; x < w; x++) {
+          final s = tmp[r + x];
+          if (s < od[o + x]) od[o + x] = s;
+        }
       }
-      out.d[y * w + x] = v;
     }
   }
   return out;
@@ -253,16 +328,29 @@ Float64List sqDistTo(Mask m) {
   final f = Float64List(n), d = Float64List(n), z = Float64List(n + 1);
   final v = Int32List(n);
   final g = Float64List(w * h);
-  for (var i = 0; i < w * h; i++) {
-    g[i] = m.d[i] != 0 ? 0 : _inf;
-  }
-  for (var x = 0; x < w; x++) {
-    for (var y = 0; y < h; y++) {
-      f[y] = g[y * w + x];
+  // 1. lépés oszloponként: bináris bemenetnél ez egyszerűen a négyzetes
+  // távolság az oszlop legközelebbi "be" képpontjától. Két soronkénti
+  // söpréssel (fentről le, lentről fel) számoljuk, ami gyorsítótár-barát.
+  // Ahol az oszlopban nincs "be" képpont, ott "végtelen" marad.
+  final last = Int32List(w)..fillRange(0, w, -1 << 30);
+  for (var y = 0; y < h; y++) {
+    final row = y * w;
+    for (var x = 0; x < w; x++) {
+      if (m.d[row + x] != 0) last[x] = y;
+      final dy = y - last[x];
+      g[row + x] = dy < h ? (dy * dy).toDouble() : _inf;
     }
-    _edt1d(f, h, d, v, z);
-    for (var y = 0; y < h; y++) {
-      g[y * w + x] = d[y];
+  }
+  last.fillRange(0, w, 1 << 30);
+  for (var y = h - 1; y >= 0; y--) {
+    final row = y * w;
+    for (var x = 0; x < w; x++) {
+      if (m.d[row + x] != 0) last[x] = y;
+      final dy = last[x] - y;
+      if (dy < h) {
+        final dd = (dy * dy).toDouble();
+        if (dd < g[row + x]) g[row + x] = dd;
+      }
     }
   }
   for (var y = 0; y < h; y++) {
@@ -433,8 +521,13 @@ class Affine {
 
   List<double> toList() => [a, b, c, d, e, f];
   static Affine fromList(List l) => Affine(
-      (l[0] as num).toDouble(), (l[1] as num).toDouble(), (l[2] as num).toDouble(),
-      (l[3] as num).toDouble(), (l[4] as num).toDouble(), (l[5] as num).toDouble());
+    (l[0] as num).toDouble(),
+    (l[1] as num).toDouble(),
+    (l[2] as num).toDouble(),
+    (l[3] as num).toDouble(),
+    (l[4] as num).toDouble(),
+    (l[5] as num).toDouble(),
+  );
 }
 
 /// Kép transzformálása: out(x', y') = src(A⁻¹(x', y')).
@@ -611,10 +704,12 @@ List<List<double>>? _inv3(List<List<double>> m) {
 List<List<double>> _eigvecs3(List<List<double>> m) {
   // karakterisztikus polinom: λ³ + p λ² + q λ + r = 0
   final tr = m[0][0] + m[1][1] + m[2][2];
-  final minors = (m[0][0] * m[1][1] - m[0][1] * m[1][0]) +
+  final minors =
+      (m[0][0] * m[1][1] - m[0][1] * m[1][0]) +
       (m[0][0] * m[2][2] - m[0][2] * m[2][0]) +
       (m[1][1] * m[2][2] - m[1][2] * m[2][1]);
-  final det = m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1]) -
+  final det =
+      m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1]) -
       m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0]) +
       m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0]);
   final roots = _cubicRoots(-tr, minors, -det);
@@ -626,8 +721,11 @@ List<List<double>> _eigvecs3(List<List<double>> m) {
       [m[2][0], m[2][1], m[2][2] - l],
     ];
     // sajátvektor: két sor vektoriális szorzata (a legnagyobb normájú)
-    List<double> cross(List<double> u, List<double> v) =>
-        [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+    List<double> cross(List<double> u, List<double> v) => [
+      u[1] * v[2] - u[2] * v[1],
+      u[2] * v[0] - u[0] * v[2],
+      u[0] * v[1] - u[1] * v[0],
+    ];
     final cands = [cross(a[0], a[1]), cross(a[0], a[2]), cross(a[1], a[2])];
     cands.sort((p, q) => _norm(q).compareTo(_norm(p)));
     final v = cands.first;
@@ -721,7 +819,16 @@ double interp(double x, List<double> xp, List<double> fp) {
 /// Normalizált keresztkorreláció (cv2.TM_CCOEFF_NORMED): a legjobb (dx, dy, érték)
 /// a régión belül; [tpl] a sablon, [reg] a keresési régió.
 (int, int, double, List<double>) matchTemplate(
-    Gray src, int tx, int ty, int tw, int th, int rx, int ry, int rw, int rh) {
+  Gray src,
+  int tx,
+  int ty,
+  int tw,
+  int th,
+  int rx,
+  int ry,
+  int rw,
+  int rh,
+) {
   // sablon: src[ty..ty+th, tx..tx+tw]; régió: src[ry..ry+rh, rx..rx+rw]
   final n = tw * th;
   final tpl = Float64List(n);

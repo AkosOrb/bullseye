@@ -122,8 +122,8 @@ class _BlobModel {
   final math.Random rnd = math.Random(1234);
 
   _BlobModel(Blob b, double rp, double a1, [this.big = false])
-      : r = _coverR[b.zone]! * rp,
-        normArea = b.area / (_singleArea[b.zone]! * a1) {
+    : r = _coverR[b.zone]! * rp,
+      normArea = b.area / (_singleArea[b.zone]! * a1) {
     if (b.xs.length > 4000) {
       final step = b.xs.length / 4000;
       xs = [for (var f = 0.0; f < b.xs.length; f += step) b.xs[f.toInt()]];
@@ -165,7 +165,7 @@ Map<String, double> holeSizeFactor(List<Blob> blobs, double rp) {
   for (final z in ['black', 'white']) {
     final v = [
       for (final b in blobs)
-        if (b.zone == z) b.area / (_singleArea[z]! * a1)
+        if (b.zone == z) b.area / (_singleArea[z]! * a1),
     ]..sort();
     final mid = v.where((x) => x > 0.4 && x < 5).toList();
     if (mid.length < 4) {
@@ -185,10 +185,7 @@ Map<String, double> holeSizeFactor(List<Blob> blobs, double rp) {
 List<Hole> splitBlobs(List<Blob> blobs, double rp, int? expected) {
   final a1 = math.pi * rp * rp;
   final f = holeSizeFactor(blobs, rp);
-  final models = [
-    for (final b in blobs)
-      _BlobModel(b, rp * math.sqrt(f[b.zone]!), a1 * f[b.zone]!, f[b.zone]! > 1)
-  ];
+  final models = [for (final b in blobs) _BlobModel(b, rp * math.sqrt(f[b.zone]!), a1 * f[b.zone]!, f[b.zone]! > 1)];
   List<int> ns;
   if (expected == null) {
     // Csak a valódi lyukakat számoljuk: egy foltot akkor bontunk több lövésre,
@@ -196,7 +193,7 @@ List<Hole> splitBlobs(List<Blob> blobs, double rp, int? expected) {
     // (lövésenként legalább ~0,8 lyuknyi terület). Nincs elvárt darabszám.
     ns = [
       for (final m in models)
-        math.max(1, math.min(m.naturalN(), (m.normArea / (m.big ? _minAreaPerShotBig : _minAreaPerShot)).floor()))
+        math.max(1, math.min(m.naturalN(), (m.normArea / (m.big ? _minAreaPerShotBig : _minAreaPerShot)).floor())),
     ];
   } else {
     ns = List<int>.filled(models.length, 1);
@@ -219,7 +216,9 @@ List<Hole> splitBlobs(List<Blob> blobs, double rp, int? expected) {
     print('factor $f');
     for (var i = 0; i < models.length; i++) {
       // ignore: avoid_print
-      print('split ${blobs[i].zone} (${blobs[i].cx.round()},${blobs[i].cy.round()}) nA=${models[i].normArea.toStringAsFixed(2)} nat=${models[i].naturalN()} n=${ns[i]}');
+      print(
+        'split ${blobs[i].zone} (${blobs[i].cx.round()},${blobs[i].cy.round()}) nA=${models[i].normArea.toStringAsFixed(2)} nat=${models[i].naturalN()} n=${ns[i]}',
+      );
     }
   }
   final holes = <Hole>[];

@@ -13,6 +13,12 @@ import 'sheet_screen.dart';
 
 enum SheetSource { camera, gallery }
 
+/// Fotó választása/készítése. A nagy (12–48 MP) képeket már a telefon
+/// kicsinyíti (gyors, natív): a kiértékelés úgyis 1600 képpontos hosszabb
+/// oldalon dolgozik, így a teljes méretű kép beolvasása csak lassítana.
+Future<XFile?> pickTargetPhoto(ImageSource source) =>
+    ImagePicker().pickImage(source: source, maxWidth: 2400, maxHeight: 2400);
+
 /// Új lap felvétele. Ha [session] nincs megadva, a mai edzéshez kerül.
 Future<void> startNewSheet(BuildContext context, {Session? session, SheetSource? source}) async {
   source ??= await showModalBottomSheet<SheetSource>(
@@ -42,16 +48,20 @@ Future<void> startNewSheet(BuildContext context, {Session? session, SheetSource?
   Uint8List? bytes;
   if (source == SheetSource.camera && kIsWeb) {
     // Böngészőben a telefon saját kamerája nyílik meg.
-    final f = await ImagePicker().pickImage(source: ImageSource.camera);
+    final f = await pickTargetPhoto(ImageSource.camera);
     bytes = await f?.readAsBytes();
   } else if (source == SheetSource.camera) {
     bytes = await Navigator.of(context).push<Uint8List>(MaterialPageRoute(builder: (_) => const CaptureScreen()));
   } else {
-    final f = await ImagePicker().pickImage(source: ImageSource.gallery);
+    final f = await pickTargetPhoto(ImageSource.gallery);
     bytes = await f?.readAsBytes();
   }
   if (bytes == null || !context.mounted) return;
-  await Navigator.of(context).push(MaterialPageRoute(builder: (_) => ProcessingScreen(bytes: bytes!, session: session)));
+  await Navigator.of(context).push(
+    MaterialPageRoute(
+      builder: (_) => ProcessingScreen(bytes: bytes!, session: session),
+    ),
+  );
 }
 
 /// Kamera nézet segédkerettel: a fekete korongnak a körbe kell esnie.
@@ -82,7 +92,12 @@ class _CaptureScreenState extends State<CaptureScreen> with WidgetsBindingObserv
         return;
       }
       final cam = cams.firstWhere((c) => c.lensDirection == CameraLensDirection.back, orElse: () => cams.first);
-      final c = CameraController(cam, ResolutionPreset.veryHigh, enableAudio: false, imageFormatGroup: ImageFormatGroup.jpeg);
+      final c = CameraController(
+        cam,
+        ResolutionPreset.veryHigh,
+        enableAudio: false,
+        imageFormatGroup: ImageFormatGroup.jpeg,
+      );
       await c.initialize();
       await c.setFlashMode(_flash);
       if (!mounted) {
@@ -91,9 +106,11 @@ class _CaptureScreenState extends State<CaptureScreen> with WidgetsBindingObserv
       }
       setState(() => _ctrl = c);
     } on CameraException catch (e) {
-      setState(() => _error = e.code == 'CameraAccessDenied'
-          ? 'A kamera használata nincs engedélyezve. Engedélyezd a telefon beállításaiban, vagy válassz képet a galériából.'
-          : 'A kamera nem indítható el (${e.code}). Válassz képet a galériából.');
+      setState(
+        () => _error = e.code == 'CameraAccessDenied'
+            ? 'A kamera használata nincs engedélyezve. Engedélyezd a telefon beállításaiban, vagy válassz képet a galériából.'
+            : 'A kamera nem indítható el (${e.code}). Válassz képet a galériából.',
+      );
     }
   }
 
@@ -127,13 +144,14 @@ class _CaptureScreenState extends State<CaptureScreen> with WidgetsBindingObserv
     } catch (_) {
       if (mounted) {
         setState(() => _busy = false);
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('A fotó nem készült el. Próbáld újra.')));
+        ScaffoldMessenger.of(context)
+            .showSnackBar(const SnackBar(content: Text('A fotó nem készült el. Próbáld újra.')));
       }
     }
   }
 
   Future<void> _gallery() async {
-    final f = await ImagePicker().pickImage(source: ImageSource.gallery);
+    final f = await pickTargetPhoto(ImageSource.gallery);
     final b = await f?.readAsBytes();
     if (b != null && mounted) Navigator.of(context).pop(b);
   }
@@ -171,30 +189,41 @@ class _CaptureScreenState extends State<CaptureScreen> with WidgetsBindingObserv
                 ? Center(
                     child: Padding(
                       padding: const EdgeInsets.all(32),
-                      child: Text(_error!, style: const TextStyle(color: Colors.white), textAlign: TextAlign.center),
+                      child: Text(
+                        _error!,
+                        style: const TextStyle(color: Colors.white),
+                        textAlign: TextAlign.center,
+                      ),
                     ),
                   )
                 : c == null
-                    ? const Center(child: CircularProgressIndicator())
-                    : LayoutBuilder(builder: (context, box) {
-                        return Stack(
-                          fit: StackFit.expand,
-                          children: [
-                            Center(child: CameraPreview(c)),
-                            const IgnorePointer(child: CustomPaint(painter: _GuidePainter())),
-                            const Positioned(
-                              left: 16,
-                              right: 16,
-                              top: 12,
-                              child: Text(
-                                'Tartsd a telefont a lappal párhuzamosan. A fekete korong essen a körbe, a lap legyen teljesen a képen.',
-                                textAlign: TextAlign.center,
-                                style: TextStyle(color: Colors.white, fontSize: 14, height: 1.3, shadows: [Shadow(blurRadius: 4)]),
+                ? const Center(child: CircularProgressIndicator())
+                : LayoutBuilder(
+                    builder: (context, box) {
+                      return Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          Center(child: CameraPreview(c)),
+                          const IgnorePointer(child: CustomPaint(painter: _GuidePainter())),
+                          const Positioned(
+                            left: 16,
+                            right: 16,
+                            top: 12,
+                            child: Text(
+                              'Tartsd a telefont a lappal párhuzamosan. A fekete korong essen a körbe, a lap legyen teljesen a képen.',
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                color: Colors.white,
+                                fontSize: 14,
+                                height: 1.3,
+                                shadows: [Shadow(blurRadius: 4)],
                               ),
                             ),
-                          ],
-                        );
-                      }),
+                          ),
+                        ],
+                      );
+                    },
+                  ),
           ),
           SafeArea(
             top: false,
@@ -218,10 +247,16 @@ class _CaptureScreenState extends State<CaptureScreen> with WidgetsBindingObserv
                       child: Container(
                         width: 76,
                         height: 76,
-                        decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: Colors.white, width: 4)),
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          border: Border.all(color: Colors.white, width: 4),
+                        ),
                         padding: const EdgeInsets.all(5),
                         child: Container(
-                          decoration: BoxDecoration(shape: BoxShape.circle, color: _busy ? Colors.white54 : Colors.white),
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: _busy ? Colors.white54 : Colors.white,
+                          ),
                         ),
                       ),
                     ),
@@ -322,38 +357,50 @@ class _ProcessingScreenState extends State<ProcessingScreen> {
         child: Padding(
           padding: const EdgeInsets.all(32),
           child: _error == null
-              ? Column(mainAxisSize: MainAxisSize.min, children: [
-                  const CircularProgressIndicator(),
-                  const SizedBox(height: 20),
-                  Text('Találatok keresése…', style: t.textTheme.titleMedium),
-                  const SizedBox(height: 6),
-                  Text('Kalibrálás, gyűrűk és lyukak felismerése. Ez néhány másodpercig tart.',
+              ? Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const CircularProgressIndicator(),
+                    const SizedBox(height: 20),
+                    Text('Találatok keresése…', style: t.textTheme.titleMedium),
+                    const SizedBox(height: 6),
+                    Text(
+                      'Kalibrálás, gyűrűk és lyukak felismerése. Ez néhány másodpercig tart.',
                       textAlign: TextAlign.center,
-                      style: t.textTheme.bodyMedium?.copyWith(color: t.colorScheme.onSurfaceVariant)),
-                ])
-              : Column(mainAxisSize: MainAxisSize.min, children: [
-                  Icon(Icons.error_outline, size: 40, color: t.colorScheme.error),
-                  const SizedBox(height: 16),
-                  Text('Nem sikerült felismerni a lőlapot', style: t.textTheme.titleLarge, textAlign: TextAlign.center),
-                  const SizedBox(height: 8),
-                  Text(
-                    '$_error\n\nTipp: fotózz merőlegesen, egyenletes fényben, és a teljes fekete korong legyen a képen.',
-                    textAlign: TextAlign.center,
-                    style: t.textTheme.bodyMedium?.copyWith(color: t.colorScheme.onSurfaceVariant),
-                  ),
-                  const SizedBox(height: 24),
-                  FilledButton.icon(
-                    onPressed: () {
-                      final nav = Navigator.of(context);
-                      nav.pop();
-                      startNewSheet(nav.context, session: widget.session, source: SheetSource.camera);
-                    },
-                    icon: const Icon(Icons.photo_camera_outlined),
-                    label: const Text('Lap újrafotózása'),
-                  ),
-                  const SizedBox(height: 8),
-                  TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Vissza')),
-                ]),
+                      style: t.textTheme.bodyMedium?.copyWith(color: t.colorScheme.onSurfaceVariant),
+                    ),
+                  ],
+                )
+              : Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.error_outline, size: 40, color: t.colorScheme.error),
+                    const SizedBox(height: 16),
+                    Text(
+                      'Nem sikerült felismerni a lőlapot',
+                      style: t.textTheme.titleLarge,
+                      textAlign: TextAlign.center,
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      '$_error\n\nTipp: fotózz merőlegesen, egyenletes fényben, és a teljes fekete korong legyen a képen.',
+                      textAlign: TextAlign.center,
+                      style: t.textTheme.bodyMedium?.copyWith(color: t.colorScheme.onSurfaceVariant),
+                    ),
+                    const SizedBox(height: 24),
+                    FilledButton.icon(
+                      onPressed: () {
+                        final nav = Navigator.of(context);
+                        nav.pop();
+                        startNewSheet(nav.context, session: widget.session, source: SheetSource.camera);
+                      },
+                      icon: const Icon(Icons.photo_camera_outlined),
+                      label: const Text('Lap újrafotózása'),
+                    ),
+                    const SizedBox(height: 8),
+                    TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Vissza')),
+                  ],
+                ),
         ),
       ),
     );

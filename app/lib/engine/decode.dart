@@ -16,12 +16,19 @@ import 'pipeline.dart' show kMaxSide;
   final long = image.width > image.height ? image.width : image.height;
   if (long > kMaxSide) {
     scale = long / kMaxSide;
-    image = im.copyResize(image,
-        width: (image.width / scale).round(),
-        height: (image.height / scale).round(),
-        interpolation: im.Interpolation.average);
+    image = im.copyResize(
+      image,
+      width: (image.width / scale).round(),
+      height: (image.height / scale).round(),
+      interpolation: im.Interpolation.average,
+    );
   }
   final w = image.width, h = image.height;
+  // Gyors út: 8 bites RGB kép (a JPEG mindig ilyen) bájtjai közvetlenül.
+  if (image.format == im.Format.uint8 && image.numChannels == 3 && !image.hasPalette) {
+    final src = image.toUint8List();
+    if (src.length == w * h * 3) return (Rgb(w, h, Uint8List.fromList(src)), scale);
+  }
   final out = Uint8List(w * h * 3);
   var j = 0;
   for (var y = 0; y < h; y++) {

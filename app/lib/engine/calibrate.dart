@@ -31,7 +31,14 @@ class Calibration {
   final Map<int, RingFit> ringFits;
   final double pxPerSpacingOrig;
 
+  /// A kiegyenesített kép és a kiegyenesített (nem erodált) érvényességi maszk:
+  /// a további lépések ezt használják, nem kell újra kiszámolni.
+  final Gray? canon;
+  final Mask? canonValid;
+
   Calibration({
+    this.canon,
+    this.canonValid,
     required this.a,
     required this.size,
     required this.spacing,
@@ -60,8 +67,7 @@ Mask validMask(Rgb img) {
   return out;
 }
 
-(Ellipse, int) _ransacEllipse(List<double> xs, List<double> ys,
-    {int iters = 400, double tol = 3.0}) {
+(Ellipse, int) _ransacEllipse(List<double> xs, List<double> ys, {int iters = 400, double tol = 3.0}) {
   final n = xs.length;
   if (n < 20) throw CalibrationException('Nem található a fekete korong széle.');
   final rnd = math.Random(0);
@@ -90,7 +96,10 @@ Mask validMask(Rgb img) {
     }
   }
   if (bestInl == null) throw CalibrationException('Nem sikerült ellipszist illeszteni.');
-  List<double> sel(List<double> v, List<bool> m) => [for (var i = 0; i < n; i++) if (m[i]) v[i]];
+  List<double> sel(List<double> v, List<bool> m) => [
+    for (var i = 0; i < n; i++)
+      if (m[i]) v[i],
+  ];
   var e = fitEllipse(sel(xs, bestInl), sel(ys, bestInl));
   if (e == null) throw CalibrationException('Nem sikerült ellipszist illeszteni.');
   for (var k = 0; k < 3; k++) {
@@ -98,7 +107,10 @@ Mask validMask(Rgb img) {
     final e2 = fitEllipse(sel(xs, inl), sel(ys, inl));
     if (e2 != null) e = e2;
   }
-  final cnt = [for (var i = 0; i < n; i++) if (e!.residual(xs[i], ys[i]) < tol) 1].length;
+  final cnt = [
+    for (var i = 0; i < n; i++)
+      if (e!.residual(xs[i], ys[i]) < tol) 1,
+  ].length;
   return (e!, cnt);
 }
 
@@ -115,6 +127,7 @@ double _perimeter(Ellipse e) {
 /// amelyiknek a széle a legteljesebb ellipszis (a teljesen látszó korongot).
 Ellipse findBlackDisk(Gray g, Mask valid) {
   final b = gaussianBlur(g, 3);
+  tlap('c.blur');
   final t = otsu(b, valid);
   var dark = Mask(g.w, g.h);
   for (var i = 0; i < g.d.length; i++) {
@@ -122,11 +135,11 @@ Ellipse findBlackDisk(Gray g, Mask valid) {
   }
   final k = math.max(15, (math.min(g.w, g.h) * 0.03).toInt()) | 1;
   dark = closeDisk(dark, kernelRadius(k));
+  tlap('c.close');
   final lab = connectedComponents(dark);
   if (lab.comps.isEmpty) throw CalibrationException('Nem található a fekete korong.');
   final minArea = 0.01 * g.w * g.h;
-  final cands = lab.comps.where((c) => c.area >= minArea).toList()
-    ..sort((a, b) => b.area.compareTo(a.area));
+  final cands = lab.comps.where((c) => c.area >= minArea).toList()..sort((a, b) => b.area.compareTo(a.area));
   if (cands.isEmpty) cands.add(lab.comps.reduce((a, b) => a.area >= b.area ? a : b));
   final inv = dilateDisk(valid.not(), 4.5);
   final w = g.w, h = g.h;
@@ -151,6 +164,7 @@ Ellipse findBlackDisk(Gray g, Mask valid) {
       ptsY[l]!.add(y.toDouble());
     }
   }
+  tlap('c.edgepts');
   Ellipse? best;
   var bestScore = -1.0;
   Object? lastErr;
@@ -205,13 +219,28 @@ Affine _affineFromEllipse(Ellipse e, double r0, double c) {
   var nk = xs.length;
   for (var it = 0; it < 4; it++) {
     if (nk < 12) return null;
-    final fx = [for (var i = 0; i < xs.length; i++) if (keep[i]) xs[i]];
-    final fy = [for (var i = 0; i < xs.length; i++) if (keep[i]) ys[i]];
+    final fx = [
+      for (var i = 0; i < xs.length; i++)
+        if (keep[i]) xs[i],
+    ];
+    final fy = [
+      for (var i = 0; i < xs.length; i++)
+        if (keep[i]) ys[i],
+    ];
     fit = fitCircle(fx, fy);
     if (fit == null) return null;
     final (cx, cy, r) = fit;
-    final res = [for (var i = 0; i < xs.length; i++) ((math.sqrt((xs[i] - cx) * (xs[i] - cx) + (ys[i] - cy) * (ys[i] - cy))) - r).abs()];
-    final mad = median([for (var i = 0; i < xs.length; i++) if (keep[i]) res[i]]) * 1.4826 + 0.3;
+    final res = [
+      for (var i = 0; i < xs.length; i++)
+        ((math.sqrt((xs[i] - cx) * (xs[i] - cx) + (ys[i] - cy) * (ys[i] - cy))) - r).abs(),
+    ];
+    final mad =
+        median([
+              for (var i = 0; i < xs.length; i++)
+                if (keep[i]) res[i],
+            ]) *
+            1.4826 +
+        0.3;
     final thr = math.max(2.5 * mad, 0.8);
     keep = [for (final v in res) v < thr];
     nk = keep.where((v) => v).length;
@@ -244,14 +273,16 @@ double _lineHalfWidth(Gray canf, double cx, double cy, double r, bool insideBlac
 
 Calibration calibrate(Gray g, Mask valid, TargetSpec spec) {
   final e = findBlackDisk(g, valid);
+  tlap('c.ransac');
   final rBlack = spec.blackRadius * kD;
   final half = ((spec.blackRadius + 2.5) * kD).ceil();
   final size = 2 * half;
   final a = _affineFromEllipse(e, rBlack, half.toDouble());
   final can = warpAffine(g, a, size);
-  var vmask = warpMask(valid, a, size);
-  vmask = erodeSquare(vmask, 3);
+  final vraw = warpMask(valid, a, size);
+  final vmask = erodeSquare(vraw, 3);
   final canf = gaussianBlur(can, 1.0);
+  tlap('c.warp');
 
   const nang = 720;
   final fits = <int, RingFit>{};
@@ -316,6 +347,7 @@ Calibration calibrate(Gray g, Mask valid, TargetSpec spec) {
       fits[k] = RingFit(fit.$1, fit.$2, fit.$3, fit.$4, hw);
     }
   }
+  tlap('c.rings');
   if (fits.length < 3) {
     throw CalibrationException('Kevés gyűrűvonal található. Fotózd újra a lapot merőlegesen, jó fényben.');
   }
@@ -328,5 +360,13 @@ Calibration calibrate(Gray g, Mask valid, TargetSpec spec) {
   final spacing = num / den;
   final pxOrig = spacing / math.sqrt(a.det.abs());
   return Calibration(
-      a: a, size: size, spacing: spacing, ellipse: e, ringFits: fits, pxPerSpacingOrig: pxOrig);
+    canon: can,
+    canonValid: vraw,
+    a: a,
+    size: size,
+    spacing: spacing,
+    ellipse: e,
+    ringFits: fits,
+    pxPerSpacingOrig: pxOrig,
+  );
 }

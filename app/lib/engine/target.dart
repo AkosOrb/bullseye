@@ -17,6 +17,7 @@ class TargetSpec {
   final bool lineTouchCountsHigher;
   final double borderlineMm;
   final double edgeToleranceMm;
+
   /// A versenyszabály szerinti lövésszám egy lapon (ettől eltérni szabad, csak jelezzük).
   final int regulationShots;
 
@@ -49,24 +50,23 @@ class TargetSpec {
 
   static const all = [mdlszGyorspont];
 
-  static TargetSpec byId(String id) =>
-      all.firstWhere((t) => t.id == id, orElse: () => mdlszGyorspont);
+  static TargetSpec byId(String id) => all.firstWhere((t) => t.id == id, orElse: () => mdlszGyorspont);
 
   TargetSpec copyWith({bool? lineTouchCountsHigher, double? borderlineMm, double? pelletDiameterMm}) => TargetSpec(
-        id: id,
-        name: name,
-        ringCount: ringCount,
-        ringSpacingMm: ringSpacingMm,
-        pelletDiameterMm: pelletDiameterMm ?? this.pelletDiameterMm,
-        blackOuterRing: blackOuterRing,
-        blackInnerRing: blackInnerRing,
-        labelRings: labelRings,
-        labelHalfHeight: labelHalfHeight,
-        lineTouchCountsHigher: lineTouchCountsHigher ?? this.lineTouchCountsHigher,
-        borderlineMm: borderlineMm ?? this.borderlineMm,
-        edgeToleranceMm: edgeToleranceMm,
-        regulationShots: regulationShots,
-      );
+    id: id,
+    name: name,
+    ringCount: ringCount,
+    ringSpacingMm: ringSpacingMm,
+    pelletDiameterMm: pelletDiameterMm ?? this.pelletDiameterMm,
+    blackOuterRing: blackOuterRing,
+    blackInnerRing: blackInnerRing,
+    labelRings: labelRings,
+    labelHalfHeight: labelHalfHeight,
+    lineTouchCountsHigher: lineTouchCountsHigher ?? this.lineTouchCountsHigher,
+    borderlineMm: borderlineMm ?? this.borderlineMm,
+    edgeToleranceMm: edgeToleranceMm,
+    regulationShots: regulationShots,
+  );
 
   /// A k pontos gyűrű külső sugara gyűrűtávolság-egységben.
   double ringRadius(int k) => (ringCount + 1 - k).toDouble();

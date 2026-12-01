@@ -1,5 +1,6 @@
 // Gyűrűmodell: a mért gyűrűkörökből folytonos "gyűrűkoordináta".
 import 'dart:math' as math;
+import 'dart:typed_data';
 
 import 'calibrate.dart';
 import 'imaging.dart';
@@ -7,7 +8,7 @@ import 'target.dart';
 
 class RingModel {
   final TargetSpec spec;
-  late final List<double> n, cx, cy, r;
+  late final Float64List n, cx, cy, r;
   final Map<int, double> halfWidth = {};
   final double spacing;
 
@@ -27,10 +28,10 @@ class RingModel {
       sx = (xx[1] - xx[0]) / (nn[1] - nn[0]);
       sy = (yy[1] - yy[0]) / (nn[1] - nn[0]);
     }
-    n = [0.0, ...nn];
-    cx = [xx[0] - sx * nn[0], ...xx];
-    cy = [yy[0] - sy * nn[0], ...yy];
-    r = [0.0, ...rr];
+    n = Float64List.fromList([0.0, ...nn]);
+    cx = Float64List.fromList([xx[0] - sx * nn[0], ...xx]);
+    cy = Float64List.fromList([yy[0] - sy * nn[0], ...yy]);
+    r = Float64List.fromList([0.0, ...rr]);
   }
 
   double _interp(double t, List<double> arr) {
@@ -55,6 +56,92 @@ class RingModel {
       return n.last + slope * (d - r.last);
     }
     return interp(d, r, n);
+  }
+
+  /// A [coords] gyors, egész képre szóló változata: a [size]×[size] kép minden
+  /// képpontjára kiszámolja a (t, phi) értéket. Pontosan ugyanazt adja, mint a
+  /// [coords] (ugyanazok a műveletek ugyanabban a sorrendben), csak a
+  /// segédtömbök helyi változókban vannak és nincs rekord-foglalás.
+  /// Visszaadja a legnagyobb t értéket a [valid] képpontokon.
+  double fillCoords(int size, Float32List tOut, Float32List phiOut, Uint8List valid) {
+    final n = this.n, cx = this.cx, cy = this.cy, r = this.r;
+    final m = n.length;
+    final nLast = n[m - 1], nPrev = n[m - 2], n0 = n[0];
+    final dn = nLast - nPrev;
+    final cxL = cx[m - 1], cxP = cx[m - 2], cyL = cy[m - 1], cyP = cy[m - 2];
+    final rL = r[m - 1], rP = r[m - 2], r0 = r[0];
+    final slopeR = (nLast - nPrev) / (rL - rP);
+    final cx1 = cx[1], cy1 = cy[1];
+    final sp = spacing;
+    var tMax = 0.0;
+    var ox = 0.0, oy = 0.0;
+    // _center(t) -> (ox, oy), az _interp-pel azonos műveletekkel
+    void center(double t) {
+      if (t > nLast) {
+        ox = cxL + (cxL - cxP) / dn * (t - nLast);
+        oy = cyL + (cyL - cyP) / dn * (t - nLast);
+        return;
+      }
+      if (t <= n0) {
+        ox = cx[0];
+        oy = cy[0];
+        return;
+      }
+      if (t >= nLast) {
+        ox = cxL;
+        oy = cyL;
+        return;
+      }
+      var lo = 0, hi = m - 1;
+      while (hi - lo > 1) {
+        final mid = (lo + hi) >> 1;
+        if (n[mid] <= t) {
+          lo = mid;
+        } else {
+          hi = mid;
+        }
+      }
+      final f = (t - n[lo]) / (n[hi] - n[lo]);
+      ox = cx[lo] + f * (cx[hi] - cx[lo]);
+      oy = cy[lo] + f * (cy[hi] - cy[lo]);
+    }
+
+    double invertR(double d) {
+      if (d > rL) return nLast + slopeR * (d - rL);
+      if (d <= r0) return n0;
+      if (d >= rL) return nLast;
+      var lo = 0, hi = m - 1;
+      while (hi - lo > 1) {
+        final mid = (lo + hi) >> 1;
+        if (r[mid] <= d) {
+          lo = mid;
+        } else {
+          hi = mid;
+        }
+      }
+      final f = (d - r[lo]) / (r[hi] - r[lo]);
+      return n[lo] + f * (n[hi] - n[lo]);
+    }
+
+    for (var y = 0; y < size; y++) {
+      final yd = y.toDouble();
+      for (var xi = 0; xi < size; xi++) {
+        final x = xi.toDouble();
+        var t = math.sqrt((x - cx1) * (x - cx1) + (yd - cy1) * (yd - cy1)) / sp;
+        for (var k = 0; k < 6; k++) {
+          center(t);
+          final t2 = invertR(math.sqrt((x - ox) * (x - ox) + (yd - oy) * (yd - oy)));
+          if (t2 == t) break;
+          t = t2;
+        }
+        center(t);
+        final i = y * size + xi;
+        tOut[i] = t;
+        phiOut[i] = math.atan2(yd - oy, x - ox);
+        if (valid[i] != 0 && t > tMax) tMax = t;
+      }
+    }
+    return tMax;
   }
 
   /// Képpont -> (t, phi).
