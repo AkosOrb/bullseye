@@ -1,8 +1,9 @@
-
+import 'package:desktop_drop/desktop_drop.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../data/models.dart';
 import '../data/store.dart';
+import '../platform.dart';
 import 'new_sheet.dart';
 import 'session_screen.dart';
 import 'settings_screen.dart';
@@ -18,28 +19,125 @@ class HomeShell extends StatefulWidget {
 
 class _HomeShellState extends State<HomeShell> {
   int _tab = 0;
+  bool _dragOver = false;
+
+  static const _destinations = [
+    (Icons.event_note_outlined, Icons.event_note, 'Edzések'),
+    (Icons.insights_outlined, Icons.insights, 'Statisztika'),
+    (Icons.settings_outlined, Icons.settings, 'Beállítások'),
+  ];
+
+  /// Asztali gépen a képfájlok az ablakba húzhatók: a mai edzéshez kerülnek.
+  Future<void> _onDrop(DropDoneDetails d) async {
+    setState(() => _dragOver = false);
+    final files = d.files.where((f) => isImageFileName(f.name)).toList();
+    if (files.isEmpty) {
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(const SnackBar(content: Text('Ezek nem képfájlok. JPG vagy PNG fotót húzz ide.')));
+      return;
+    }
+    final images = [for (final f in files) await f.readAsBytes()];
+    if (mounted) await evaluateImages(context, images);
+  }
 
   @override
   Widget build(BuildContext context) {
+    final t = Theme.of(context);
+    final wide = MediaQuery.sizeOf(context).width >= kWideLayout;
     final pages = [const SessionsPage(), const StatsScreen(), const SettingsScreen()];
+    final hasSessions = StoreScope.of(context).sessions.isNotEmpty;
+    Widget body = SafeArea(
+      bottom: false,
+      child: IndexedStack(index: _tab, children: pages),
+    );
+    if (wide) {
+      body = Row(
+        children: [
+          NavigationRail(
+            selectedIndex: _tab,
+            onDestinationSelected: (i) => setState(() => _tab = i),
+            labelType: NavigationRailLabelType.all,
+            groupAlignment: -1,
+            leading: Padding(
+              padding: const EdgeInsets.only(top: 8, bottom: 16),
+              child: _tab == 0 && hasSessions
+                  ? FloatingActionButton(
+                      tooltip: newSheetLabel,
+                      elevation: 0,
+                      onPressed: () => startNewSheet(context),
+                      child: Icon(newSheetIcon),
+                    )
+                  : const SizedBox(height: 56),
+            ),
+            destinations: [
+              for (final (icon, sel, label) in _destinations)
+                NavigationRailDestination(icon: Icon(icon), selectedIcon: Icon(sel), label: Text(label)),
+            ],
+          ),
+          const VerticalDivider(width: 1, thickness: 1),
+          Expanded(child: body),
+        ],
+      );
+    }
+    if (isDesktop) {
+      body = DropTarget(
+        onDragEntered: (_) => setState(() => _dragOver = true),
+        onDragExited: (_) => setState(() => _dragOver = false),
+        onDragDone: _onDrop,
+        child: Stack(
+          children: [
+            body,
+            if (_dragOver)
+              Positioned.fill(
+                child: IgnorePointer(
+                  child: Container(
+                    margin: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: t.colorScheme.surface.withValues(alpha: 0.92),
+                      border: Border.all(color: kOrange, width: 2),
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                    alignment: Alignment.center,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(Icons.file_download_outlined, size: 48, color: kOrange),
+                        const SizedBox(height: 12),
+                        Text('Engedd el a lapok fotóit', style: t.textTheme.titleLarge),
+                        const SizedBox(height: 4),
+                        Text(
+                          'A képeket kiértékelem, és a mai edzéshez adom.',
+                          style: t.textTheme.bodyMedium?.copyWith(color: t.colorScheme.onSurfaceVariant),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      );
+    }
     return Scaffold(
-      body: SafeArea(bottom: false, child: IndexedStack(index: _tab, children: pages)),
-      floatingActionButton: _tab == 0 && StoreScope.of(context).sessions.isNotEmpty
+      body: body,
+      floatingActionButton: !wide && _tab == 0 && hasSessions
           ? FloatingActionButton.extended(
               onPressed: () => startNewSheet(context),
-              icon: const Icon(Icons.photo_camera_outlined),
-              label: const Text('Lap fotózása'),
+              icon: Icon(newSheetIcon),
+              label: Text(newSheetLabel),
             )
           : null,
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: _tab,
-        onDestinationSelected: (i) => setState(() => _tab = i),
-        destinations: const [
-          NavigationDestination(icon: Icon(Icons.event_note_outlined), selectedIcon: Icon(Icons.event_note), label: 'Edzések'),
-          NavigationDestination(icon: Icon(Icons.insights_outlined), selectedIcon: Icon(Icons.insights), label: 'Statisztika'),
-          NavigationDestination(icon: Icon(Icons.settings_outlined), selectedIcon: Icon(Icons.settings), label: 'Beállítások'),
-        ],
-      ),
+      bottomNavigationBar: wide
+          ? null
+          : NavigationBar(
+              selectedIndex: _tab,
+              onDestinationSelected: (i) => setState(() => _tab = i),
+              destinations: [
+                for (final (icon, sel, label) in _destinations)
+                  NavigationDestination(icon: Icon(icon), selectedIcon: Icon(sel), label: label),
+              ],
+            ),
     );
   }
 }
@@ -56,11 +154,13 @@ class SessionsPage extends StatelessWidget {
           title: const Text('Edzések'),
           pinned: true,
           actions: [
-            IconButton(
-              tooltip: 'Kép választása a galériából',
-              icon: const Icon(Icons.photo_library_outlined),
-              onPressed: () => startNewSheet(context, source: SheetSource.gallery),
-            ),
+            // asztali gépen a fő gomb már a fájlválasztót nyitja
+            if (!isDesktop)
+              IconButton(
+                tooltip: 'Kép választása a galériából',
+                icon: const Icon(Icons.photo_library_outlined),
+                onPressed: () => startNewSheet(context, source: SheetSource.gallery),
+              ),
           ],
         ),
         if (store.sessions.isEmpty)
@@ -69,16 +169,24 @@ class SessionsPage extends StatelessWidget {
             child: EmptyState(
               icon: Icons.track_changes,
               title: 'Még nincs kiértékelt lap',
-              body: 'Fotózd le a lelőtt lapot: az app megkeresi a találatokat, kiszámolja a pontszámot, '
-                  'és az edzéseid eredményét itt gyűjti össze.',
-              actionLabel: 'Lap fotózása',
-              actionIcon: Icons.photo_camera_outlined,
+              body: isDesktop
+                  ? 'Nyisd meg vagy húzd ide a lelőtt lap fotóját: az app megkeresi a találatokat, '
+                        'kiszámolja a pontszámot, és az edzéseid eredményét itt gyűjti össze.'
+                  : 'Fotózd le a lelőtt lapot: az app megkeresi a találatokat, kiszámolja a pontszámot, '
+                        'és az edzéseid eredményét itt gyűjti össze.',
+              actionLabel: newSheetLabel,
+              actionIcon: newSheetIcon,
               onAction: () => startNewSheet(context),
             ),
           )
         else
           SliverPadding(
-            padding: const EdgeInsets.fromLTRB(16, 4, 16, 96),
+            padding: EdgeInsets.fromLTRB(
+              readableSide(context, inShell: true),
+              4,
+              readableSide(context, inShell: true),
+              96,
+            ),
             sliver: SliverList.separated(
               itemCount: store.sessions.length,
               separatorBuilder: (_, _) => const SizedBox(height: 10),
@@ -130,9 +238,14 @@ class _SessionCard extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.end,
                   children: [
-                    Text('${s.total}',
-                        style: t.textTheme.headlineSmall?.copyWith(
-                            color: kInk, fontWeight: FontWeight.w500, fontFeatures: const [FontFeature.tabularFigures()])),
+                    Text(
+                      '${s.total}',
+                      style: t.textTheme.headlineSmall?.copyWith(
+                        color: kInk,
+                        fontWeight: FontWeight.w500,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
                     Text('pont', style: t.textTheme.bodySmall?.copyWith(color: kInk)),
                   ],
                 ),

@@ -1,10 +1,12 @@
 // Egy lap eredménye: jelölt fotó, fejléc, kézi javítás, táblázat.
 
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../data/models.dart';
 import '../data/stats.dart';
 import '../data/store.dart';
+import '../platform.dart';
 import '../services/analysis.dart';
 import 'report_screen.dart';
 import 'sheet_label.dart';
@@ -170,11 +172,13 @@ class _SheetScreenState extends State<SheetScreen> with SingleTickerProviderStat
             icon: const Icon(Icons.ios_share),
             onPressed: _openReport,
           ),
-          IconButton(
-            tooltip: 'Táblázat és részletek',
-            icon: const Icon(Icons.table_chart_outlined),
-            onPressed: () => _showDetails(views),
-          ),
+          // széles ablakban a táblázat oldalt mindig látszik
+          if (!_splitLayout)
+            IconButton(
+              tooltip: 'Táblázat és részletek',
+              icon: const Icon(Icons.table_chart_outlined),
+              onPressed: () => _showDetails(views),
+            ),
           PopupMenuButton<String>(
             tooltip: 'További műveletek',
             onSelected: (v) async {
@@ -198,8 +202,11 @@ class _SheetScreenState extends State<SheetScreen> with SingleTickerProviderStat
           ),
         ],
       ),
-      body: Column(
-        children: [
+      body: _layout(
+        views: views,
+        sel: sel,
+        checks: checks,
+        side: [
           // fejléc: nagy összpontszám, mellette a lövésszám és a jelzések paneljei
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
@@ -274,7 +281,7 @@ class _SheetScreenState extends State<SheetScreen> with SingleTickerProviderStat
               child: NoticeCard(
                 icon: Icons.warning_amber_outlined,
                 text: '${sheet.shots.length} lövést találtam a megadott ${sheet.expectedShots} helyett. '
-                    'Koppints a hiányzó ${-diff} lövés helyére.',
+                    '$tapVerb a hiányzó ${-diff} lövés helyére.',
                 actionLabel: 'Lövés hozzáadása',
                 onAction: () => setState(() => _addMode = true),
               ),
@@ -319,13 +326,78 @@ class _SheetScreenState extends State<SheetScreen> with SingleTickerProviderStat
                 }),
               ),
             ),
-          if (_busy) const LinearProgressIndicator(),
-          Expanded(child: _buildViewer(views)),
-          _buildBottomPanel(sel, checks),
         ],
       ),
     );
   }
+
+  /// Telefonon egymás alatt: fejléc, fotó, szerkesztő. Széles ablakban
+  /// (asztali gép, tablet) a fotó balra kitölti a helyet, jobbra oldalsávban
+  /// a fejléc, a szerkesztő és a táblázat.
+  Widget _layout({
+    required List<ShotView> views,
+    required ShotView? sel,
+    required List<ShotView> checks,
+    required List<Widget> side,
+  }) {
+    final viewer = _buildViewer(views);
+    final panel = _buildBottomPanel(sel, checks);
+    final body = !_splitLayout
+        ? Column(children: [
+            ...side,
+            if (_busy) const LinearProgressIndicator(),
+            Expanded(child: viewer),
+            panel,
+          ])
+        : Row(children: [
+            Expanded(
+              child: Column(children: [
+                if (_busy) const LinearProgressIndicator(),
+                Expanded(child: viewer),
+              ]),
+            ),
+            const VerticalDivider(width: 1, thickness: 1),
+            SizedBox(
+              width: 400,
+              child: Column(children: [
+                const SizedBox(height: 12),
+                ...side,
+                panel,
+                Expanded(
+                  child: SheetDetails(
+                    views: views,
+                    group: groupStats(shotOffsets(sheet)),
+                    showTitle: false,
+                    onPick: (id) => setState(() {
+                      _selected = id;
+                      _addMode = false;
+                    }),
+                  ),
+                ),
+              ]),
+            ),
+          ]);
+    // Billentyűk (asztali gépen): Delete törli a kijelölt lövést, Esc kilép
+    // a kijelölésből, a hozzáadásból vagy a gyűrűigazításból.
+    return CallbackShortcuts(
+      bindings: {
+        const SingleActivator(LogicalKeyboardKey.delete): () {
+          if (_selected != null && !_ringEdit) _deleteSelected();
+        },
+        const SingleActivator(LogicalKeyboardKey.backspace): () {
+          if (_selected != null && !_ringEdit) _deleteSelected();
+        },
+        const SingleActivator(LogicalKeyboardKey.escape): () => setState(() {
+              _selected = null;
+              _addMode = false;
+              _ringEdit = false;
+            }),
+      },
+      child: Focus(autofocus: true, child: body),
+    );
+  }
+
+  bool get _splitLayout => MediaQuery.sizeOf(context).width >= kSheetSplitLayout;
 
   Widget _buildViewer(List<ShotView> views) {
     return LayoutBuilder(builder: (context, box) {
@@ -504,11 +576,13 @@ class _SheetScreenState extends State<SheetScreen> with SingleTickerProviderStat
                     Expanded(
                       child: Text(
                         _addMode
-                            ? 'Koppints a lövés helyére a fotón.'
+                            ? '$tapVerb a lövés helyére a fotón.'
                             : _showRings
                                 ? 'A narancs vonalak a gyűrűk pontozási szélét mutatják. Ha elcsúsztak, igazítsd őket.'
                                 : checks.isNotEmpty
-                                ? 'A sárgával jelölt lövéseket nézőkével ellenőrizd. Koppints egy lövésre a javításhoz.'
+                                ? 'A sárgával jelölt lövéseket nézőkével ellenőrizd. $tapVerb egy lövésre a javításhoz.'
+                                : isDesktop
+                                ? 'Kattints egy lövésre a javításhoz. Nagyítás: egérgörgő vagy kattintás üres helyre.'
                                 : 'Koppints egy lövésre a javításhoz, vagy üres helyre a nagyításhoz.',
                         style: t.textTheme.bodySmall?.copyWith(color: t.colorScheme.onSurfaceVariant),
                       ),
@@ -663,11 +737,11 @@ class _SheetScreenState extends State<SheetScreen> with SingleTickerProviderStat
         messenger.showSnackBar(SnackBar(
             content: Text(found > 0
                 ? 'Újrakeresés: $found további lövést találtam.'
-                : 'Újrakeresés: nem találtam több lövést, a hiányzókat koppintással add hozzá.')));
+                : 'Újrakeresés: nem találtam több lövést, a hiányzókat $tapNoun add hozzá.')));
       }
     } catch (_) {
       messenger.showSnackBar(
-          const SnackBar(content: Text('Az újrakeresés nem sikerült, a hiányzó lövéseket koppintással add hozzá.')));
+          SnackBar(content: Text('Az újrakeresés nem sikerült, a hiányzó lövéseket $tapNoun add hozzá.')));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -833,8 +907,10 @@ class _Stepper extends StatelessWidget {
 
 /// Táblázat: körönkénti eloszlás, legjobb/leggyengébb lövés, ellenőrizendők.
 class SheetDetails extends StatelessWidget {
-  const SheetDetails({super.key, required this.views, this.scrollController, this.onPick, this.group});
+  const SheetDetails(
+      {super.key, required this.views, this.scrollController, this.onPick, this.group, this.showTitle = true});
   final List<ShotView> views;
+  final bool showTitle;
   final GroupStats? group;
   final ScrollController? scrollController;
   final ValueChanged<String>? onPick;
@@ -848,10 +924,12 @@ class SheetDetails extends StatelessWidget {
     final total = views.fold<int>(0, (a, v) => a + v.score);
     return ListView(
       controller: scrollController,
-      padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+      padding: EdgeInsets.fromLTRB(16, showTitle ? 0 : 16, 16, 24),
       children: [
-        Text('Részletek', style: t.textTheme.titleLarge),
-        const SizedBox(height: 12),
+        if (showTitle) ...[
+          Text('Részletek', style: t.textTheme.titleLarge),
+          const SizedBox(height: 12),
+        ],
         Row(children: [
           Expanded(child: StatTile(label: 'Összesen', value: '$total', color: kOrange)),
           const SizedBox(width: 8),

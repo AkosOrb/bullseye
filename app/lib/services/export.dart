@@ -8,6 +8,7 @@ import 'package:printing/printing.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../data/models.dart';
+import '../platform.dart';
 import '../data/stats.dart';
 import '../data/store.dart';
 import '../ui/widgets.dart';
@@ -65,24 +66,34 @@ Future<Uint8List> buildSheetCard(AppStore store, Sheet sheet) async {
 String fileStamp(DateTime d) =>
     '${d.year}${d.month.toString().padLeft(2, '0')}${d.day.toString().padLeft(2, '0')}_${d.hour.toString().padLeft(2, '0')}${d.minute.toString().padLeft(2, '0')}';
 
-/// Fájl megosztása a rendszer megosztó menüjével; böngészőben, ha ez nem
-/// érhető el, letöltés.
+/// Fájl megosztása a rendszer megosztó menüjével. Asztali gépen „Mentés
+/// másként” ablak nyílik; böngészőben, ha a megosztás nem érhető el, letöltés.
 Future<void> shareBytes(BuildContext context, Uint8List bytes, String name, String mime, String text) async {
+  if (isDesktop) {
+    final path = await downloadBytes(bytes, name, mime);
+    if (path != null && context.mounted) {
+      ScaffoldMessenger.maybeOf(context)
+        ?..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text('Mentve: $path')));
+    }
+    return;
+  }
   final box = context.findRenderObject() as RenderBox?;
   try {
-    final r = await SharePlus.instance.share(ShareParams(
-      files: [XFile.fromData(bytes, mimeType: mime, name: name)],
-      fileNameOverrides: [name],
-      text: text,
-      sharePositionOrigin: box == null || !box.hasSize ? null : box.localToGlobal(Offset.zero) & box.size,
-    ));
+    final r = await SharePlus.instance.share(
+      ShareParams(
+        files: [XFile.fromData(bytes, mimeType: mime, name: name)],
+        fileNameOverrides: [name],
+        text: text,
+        sharePositionOrigin: box == null || !box.hasSize ? null : box.localToGlobal(Offset.zero) & box.size,
+      ),
+    );
     if (r.status != ShareResultStatus.unavailable) return;
   } catch (_) {
     if (!canDownload) rethrow;
   }
-  if (canDownload) downloadBytes(bytes, name, mime);
+  if (canDownload) await downloadBytes(bytes, name, mime);
 }
 
-/// A rendszer nyomtatási párbeszédablaka (Androidon, iOS-en és böngészőben is).
-Future<void> printPdf(Uint8List pdf, String name) =>
-    Printing.layoutPdf(onLayout: (_) async => pdf, name: name);
+/// A rendszer nyomtatási párbeszédablaka (telefonon, asztali gépen és böngészőben is).
+Future<void> printPdf(Uint8List pdf, String name) => Printing.layoutPdf(onLayout: (_) async => pdf, name: name);

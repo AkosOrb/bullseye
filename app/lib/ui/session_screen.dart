@@ -60,7 +60,7 @@ class SessionScreen extends StatelessWidget {
       ),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => startNewSheet(context, session: s),
-        icon: const Icon(Icons.photo_camera_outlined),
+        icon: Icon(newSheetIcon),
         label: const Text('Lap hozzáadása'),
       ),
       body: sheets.isEmpty
@@ -69,11 +69,11 @@ class SessionScreen extends StatelessWidget {
               title: 'Ebben az edzésben még nincs lap',
               body: 'Adj hozzá lapokat, és az edzés összesített eredménye itt jelenik meg.',
               actionLabel: 'Lap hozzáadása',
-              actionIcon: Icons.photo_camera_outlined,
+              actionIcon: newSheetIcon,
               onAction: () => startNewSheet(context, session: s),
             )
           : ListView(
-              padding: const EdgeInsets.fromLTRB(16, 4, 16, 96),
+              padding: EdgeInsets.fromLTRB(readableSide(context), 4, readableSide(context), 96),
               children: [
                 StatGrid(
                   children: [
