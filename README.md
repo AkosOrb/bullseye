@@ -55,8 +55,15 @@ Mindkettőhöz Apple fejlesztői fiók szükséges.
    áthelyezhető, a kuka gombbal törölhető. Üres helyre koppintva új lövést adsz hozzá.
    Ha a talált lövések száma eltér a beállítottól, az app figyelmeztet.
 4. Egy nap lapjai egy edzésbe kerülnek. Az edzés és a **Statisztika** oldal mutatja az
-   átlagot, a fejlődést és a találati kép eltolódását; PDF-ben vagy képként megosztható.
-5. A **Beállítások**ban állítható a lövésszám, a vonalérintés szabálya és a határeset-tűréshatár.
+   átlagot, a fejlődést és a találati kép eltolódását.
+5. **Jelentés**: a lapon és az edzésen a megosztás gombbal (⇪) nyílik a nyomtatható
+   PDF-jelentés előnézete. Benne: a céltáblára vágott, jelölt fotó, összpontszám,
+   lövésszám, gyűrűnkénti táblázat, legjobb/leggyengébb lövés, az ellenőrizendő lövések,
+   a szórásminta és a csoport eltolódása MOA-ban 15 és 25 méterre. Innen megosztható
+   PDF-ként, kinyomtatható, a lap pedig eredménykártyaként (kép) is megosztható.
+   Az edzésjelentés egy összesítő oldallal kezdődik (lapok, rangsor, közös szórásminta),
+   utána laponként egy oldal következik.
+6. A **Beállítások**ban állítható a lövésszám, a vonalérintés szabálya és a határeset-tűréshatár.
 
 ### Fejlesztőknek
 

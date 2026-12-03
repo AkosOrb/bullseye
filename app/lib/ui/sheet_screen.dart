@@ -6,7 +6,7 @@ import '../data/models.dart';
 import '../data/stats.dart';
 import '../data/store.dart';
 import '../services/analysis.dart';
-import '../services/export.dart';
+import 'report_screen.dart';
 import 'sheet_label.dart';
 import 'sheet_painter.dart';
 import 'stats_screen.dart' show MoaTable;
@@ -166,6 +166,11 @@ class _SheetScreenState extends State<SheetScreen> with SingleTickerProviderStat
               }),
             ),
           IconButton(
+            tooltip: 'Jelentés megosztása vagy nyomtatása',
+            icon: const Icon(Icons.ios_share),
+            onPressed: _openReport,
+          ),
+          IconButton(
             tooltip: 'Táblázat és részletek',
             icon: const Icon(Icons.table_chart_outlined),
             onPressed: () => _showDetails(views),
@@ -174,10 +179,8 @@ class _SheetScreenState extends State<SheetScreen> with SingleTickerProviderStat
             tooltip: 'További műveletek',
             onSelected: (v) async {
               switch (v) {
-                case 'pdf':
-                  await shareSheetPdf(context, sheet);
-                case 'png':
-                  await shareSheetImage(context, sheet);
+                case 'report':
+                  await _openReport();
                 case 'shots':
                   await _editExpected();
                 case 'label':
@@ -187,8 +190,7 @@ class _SheetScreenState extends State<SheetScreen> with SingleTickerProviderStat
               }
             },
             itemBuilder: (_) => const [
-              PopupMenuItem(value: 'pdf', child: ListTile(leading: Icon(Icons.picture_as_pdf_outlined), title: Text('Megosztás PDF-ként'))),
-              PopupMenuItem(value: 'png', child: ListTile(leading: Icon(Icons.image_outlined), title: Text('Megosztás képként'))),
+              PopupMenuItem(value: 'report', child: ListTile(leading: Icon(Icons.picture_as_pdf_outlined), title: Text('Jelentés (PDF, kép, nyomtatás)'))),
               PopupMenuItem(value: 'label', child: ListTile(leading: Icon(Icons.person_outline), title: Text('Név és lövő'))),
               PopupMenuItem(value: 'shots', child: ListTile(leading: Icon(Icons.tag), title: Text('Lövésszám módosítása'))),
               PopupMenuItem(value: 'delete', child: ListTile(leading: Icon(Icons.delete_outline), title: Text('Lap törlése'))),
@@ -600,6 +602,9 @@ class _SheetScreenState extends State<SheetScreen> with SingleTickerProviderStat
     final (cx, cy) = g.deltaToCanon(dx, dy);
     setState(() => sheet.geometry = g.withAdjust(dx: g.adjDx + cx, dy: g.adjDy + cy));
   }
+
+  Future<void> _openReport() => Navigator.of(context)
+      .push(MaterialPageRoute<void>(builder: (_) => ReportScreen.sheet(StoreScope.of(context), widget.sheet)));
 
   Future<void> _editExpected() async {
     var v = sheet.expectedShots;

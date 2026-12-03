@@ -3,7 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../data/models.dart';
 import '../data/stats.dart';
 import '../data/store.dart';
-import '../services/export.dart';
+import 'report_screen.dart';
 import 'new_sheet.dart';
 import 'sheet_screen.dart';
 import 'stats_screen.dart';
@@ -32,9 +32,12 @@ class SessionScreen extends StatelessWidget {
         title: Text(s.title.isNotEmpty ? s.title : fmtDate(s.date)),
         actions: [
           IconButton(
-            tooltip: 'Edzés megosztása PDF-ként',
+            tooltip: 'Edzésjelentés megosztása vagy nyomtatása',
             icon: const Icon(Icons.ios_share),
-            onPressed: sheets.isEmpty ? null : () => shareSessionPdf(context, s),
+            onPressed: sheets.isEmpty
+                ? null
+                : () => Navigator.of(context)
+                    .push(MaterialPageRoute<void>(builder: (_) => ReportScreen.session(store, s))),
           ),
           PopupMenuButton<String>(
             tooltip: 'További műveletek',
