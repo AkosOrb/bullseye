@@ -2,12 +2,14 @@
 import 'dart:typed_data';
 
 import 'package:camera/camera.dart';
+import 'package:file_selector/file_selector.dart' as fs;
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../data/models.dart';
 import '../data/store.dart';
+import '../platform.dart';
 import '../services/analysis.dart';
 import 'session_screen.dart' show SheetRow;
 import 'sheet_screen.dart';
@@ -21,13 +23,39 @@ Future<XFile?> pickTargetPhoto(ImageSource source) =>
     ImagePicker().pickImage(source: source, maxWidth: 2400, maxHeight: 2400);
 
 /// Egy vagy több kép választása a galériából (ugyanazzal a kicsinyítéssel).
+/// Asztali gépen a rendszer fájlmegnyitó ablaka nyílik meg.
 Future<List<Uint8List>> pickGalleryPhotos() async {
+  if (isDesktop) {
+    final files = await fs.openFiles(acceptedTypeGroups: const [kImageTypes]);
+    return [for (final f in files) await f.readAsBytes()];
+  }
   final files = await ImagePicker().pickMultiImage(maxWidth: 2400, maxHeight: 2400);
   return [for (final f in files) await f.readAsBytes()];
 }
 
+/// A kiértékelhető képfájlok típusai (fájlválasztó és behúzás).
+const kImageTypes = fs.XTypeGroup(
+  label: 'Képek',
+  extensions: ['jpg', 'jpeg', 'png', 'webp', 'bmp'],
+  uniformTypeIdentifiers: ['public.jpeg', 'public.png', 'org.webmproject.webp', 'com.microsoft.bmp'],
+);
+
+/// Képfájl-e a név alapján (a behúzott fájlok szűréséhez).
+bool isImageFileName(String name) {
+  final n = name.toLowerCase();
+  final dot = n.lastIndexOf('.');
+  return dot >= 0 && kImageTypes.extensions!.contains(n.substring(dot + 1));
+}
+
+/// Címke és ikon az új lap gombjához: asztali gépen nincs kamera, ott a
+/// fájlok megnyitása az elsődleges művelet.
+String get newSheetLabel => isDesktop ? 'Képek megnyitása' : 'Lap fotózása';
+IconData get newSheetIcon => isDesktop ? Icons.folder_open_outlined : Icons.photo_camera_outlined;
+
 /// Új lap felvétele. Ha [session] nincs megadva, a mai edzéshez kerül.
 Future<void> startNewSheet(BuildContext context, {Session? session, SheetSource? source}) async {
+  // Asztali gépen nincs kamera: rögtön a fájlválasztó nyílik.
+  if (isDesktop) source = SheetSource.gallery;
   source ??= await showModalBottomSheet<SheetSource>(
     context: context,
     showDragHandle: true,
@@ -65,6 +93,13 @@ Future<void> startNewSheet(BuildContext context, {Session? session, SheetSource?
   } else {
     images = await pickGalleryPhotos();
   }
+  if (!context.mounted) return;
+  await evaluateImages(context, images, session: session);
+}
+
+/// A kiválasztott (vagy behúzott) képek kiértékelése: egy kép esetén a
+/// feldolgozás, több képnél a sorozatos feldolgozás képernyője.
+Future<void> evaluateImages(BuildContext context, List<Uint8List> images, {Session? session}) async {
   if (images.isEmpty || !context.mounted) return;
   await Navigator.of(context).push(
     MaterialPageRoute(
@@ -393,7 +428,7 @@ class _ProcessingScreenState extends State<ProcessingScreen> {
                     ),
                     const SizedBox(height: 8),
                     Text(
-                      '$_error\n\nTipp: fotózz merőlegesen, egyenletes fényben, és a teljes fekete korong legyen a képen.',
+                      '$_error\n\nTipp: a fotó merőlegesen, egyenletes fényben készüljön, és a teljes fekete korong legyen rajta.',
                       textAlign: TextAlign.center,
                       style: t.textTheme.bodyMedium?.copyWith(color: t.colorScheme.onSurfaceVariant),
                     ),
@@ -404,8 +439,8 @@ class _ProcessingScreenState extends State<ProcessingScreen> {
                         nav.pop();
                         startNewSheet(nav.context, session: widget.session, source: SheetSource.camera);
                       },
-                      icon: const Icon(Icons.photo_camera_outlined),
-                      label: const Text('Lap újrafotózása'),
+                      icon: Icon(newSheetIcon),
+                      label: Text(isDesktop ? 'Másik kép választása' : 'Lap újrafotózása'),
                     ),
                     const SizedBox(height: 8),
                     TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Vissza')),

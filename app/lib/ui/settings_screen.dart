@@ -24,7 +24,7 @@ class SettingsScreen extends StatelessWidget {
     return CustomScrollView(slivers: [
       const SliverAppBar(title: Text('Beállítások'), pinned: true),
       SliverPadding(
-        padding: const EdgeInsets.fromLTRB(16, 0, 16, 32),
+        padding: EdgeInsets.fromLTRB(readableSide(context, inShell: true), 0, readableSide(context, inShell: true), 32),
         sliver: SliverList.list(children: [
           const SectionHeader('Lőlap'),
           Card(

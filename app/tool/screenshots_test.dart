@@ -318,4 +318,58 @@ void main() {
     await settle(tester);
     await expectLater(find.byType(MaterialApp), matchesGoldenFile('screens/07_empty_dark.png'));
   });
+
+  group('asztali gép (széles ablak)', () {
+    final windows = TargetPlatformVariant.only(TargetPlatform.windows);
+
+    Future<void> desktop(WidgetTester tester) async {
+      await setup(tester);
+      tester.view.physicalSize = const Size(1440, 900);
+      tester.view.devicePixelRatio = 1;
+    }
+
+    testWidgets('kezdőképernyő oldalsávval', (tester) async {
+      await desktop(tester);
+      await tester.pumpWidget(BullseyeApp(store: store));
+      await settle(tester);
+      expect(find.byType(NavigationRail), findsOneWidget);
+      expect(find.byType(NavigationBar), findsNothing);
+      await expectLater(find.byType(MaterialApp), matchesGoldenFile('screens/20_asztali_kezdo.png'));
+      await tester.tap(find.text('Statisztika').last);
+      await settle(tester);
+      await expectLater(find.byType(MaterialApp), matchesGoldenFile('screens/21_asztali_stat.png'));
+    }, variant: windows);
+
+    testWidgets('lap: fotó és táblázat egymás mellett, Delete törli a lövést', (tester) async {
+      await desktop(tester);
+      final sheet = store.sessions.first.sheets.first;
+      await tester.pumpWidget(app(SheetScreen(sheet: sheet)));
+      await settle(tester);
+      expect(find.byTooltip('Táblázat és részletek'), findsNothing);
+      expect(find.byType(SheetDetails), findsOneWidget);
+      final s = sheet.shots[5];
+      final box = tester.getRect(find.byType(InteractiveViewer));
+      final fit = (box.width / sheet.imageW) < (box.height / sheet.imageH)
+          ? box.width / sheet.imageW
+          : box.height / sheet.imageH;
+      final ox = box.left + (box.width - sheet.imageW * fit) / 2, oy = box.top + (box.height - sheet.imageH * fit) / 2;
+      await tester.tapAt(Offset(ox + s.x * fit, oy + s.y * fit));
+      await settle(tester);
+      await expectLater(find.byType(MaterialApp), matchesGoldenFile('screens/22_asztali_lap.png'));
+      final n = sheet.shots.length;
+      await tester.sendKeyEvent(LogicalKeyboardKey.delete);
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(sheet.shots.length, n - 1);
+    }, variant: windows);
+
+    testWidgets('üres kezdőképernyő: képek megnyitása', (tester) async {
+      tester.view.physicalSize = const Size(1280, 800);
+      tester.view.devicePixelRatio = 1;
+      store = (await tester.runAsync(() => AppStore.open(dir: Directory.systemTemp.createTempSync('b').path)))!;
+      await tester.pumpWidget(app(const HomeShell(), b: Brightness.dark));
+      await settle(tester);
+      expect(find.text('Képek megnyitása'), findsOneWidget);
+      await expectLater(find.byType(MaterialApp), matchesGoldenFile('screens/23_asztali_ures.png'));
+    }, variant: windows);
+  });
 }

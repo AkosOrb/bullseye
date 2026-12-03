@@ -8,6 +8,7 @@ import 'package:printing/printing.dart';
 
 import '../data/models.dart';
 import '../data/store.dart';
+import '../platform.dart';
 import '../services/export.dart';
 import 'theme.dart';
 import 'widgets.dart';
@@ -75,7 +76,7 @@ class _ReportScreenState extends State<ReportScreen> {
           content: Text(switch (what) {
             'print' => 'A nyomtatás most nem indult el. Próbáld újra, vagy oszd meg a PDF-et.',
             'image' => 'A kép most nem készült el. Próbáld újra, vagy oszd meg a PDF-et.',
-            _ => 'A megosztás most nem sikerült. Próbáld újra.',
+            _ => isDesktop ? 'A mentés most nem sikerült. Próbáld újra.' : 'A megosztás most nem sikerült. Próbáld újra.',
           }),
         ));
       }
@@ -158,8 +159,8 @@ class _ReportScreenState extends State<ReportScreen> {
                         ? null
                         : () => _run('pdf', () => shareBytes(
                             context, pdf, '${widget.fileName}.pdf', 'application/pdf', widget.shareText)),
-                    icon: spinnerOr('pdf', Icons.ios_share),
-                    label: const Text('PDF megosztása'),
+                    icon: spinnerOr('pdf', isDesktop ? Icons.save_alt : Icons.ios_share),
+                    label: Text(isDesktop ? 'PDF mentése' : 'PDF megosztása'),
                   ),
                 ),
                 const SizedBox(width: 8),
@@ -174,7 +175,7 @@ class _ReportScreenState extends State<ReportScreen> {
                 if (widget.buildImage != null) ...[
                   const SizedBox(width: 8),
                   Tooltip(
-                    message: 'Megosztás képként',
+                    message: isDesktop ? 'Mentés képként' : 'Megosztás képként',
                     child: OutlinedButton(
                       onPressed: _busy != null
                           ? null
@@ -185,7 +186,7 @@ class _ReportScreenState extends State<ReportScreen> {
                               }
                             }),
                       style: OutlinedButton.styleFrom(minimumSize: const Size(56, 48), padding: EdgeInsets.zero),
-                      child: Semantics(label: 'Megosztás képként', child: spinnerOr('image', Icons.image_outlined)),
+                      child: Semantics(label: isDesktop ? 'Mentés képként' : 'Megosztás képként', child: spinnerOr('image', Icons.image_outlined)),
                     ),
                   ),
                 ],

@@ -1,17 +1,32 @@
 // Közös felületi elemek és formázók.
 import 'dart:typed_data';
 
+import 'dart:math' as math;
+
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../data/models.dart';
 import '../data/store.dart';
+import '../platform.dart';
 import 'theme.dart';
 
 String fmtDate(DateTime d) => DateFormat('y. MMMM d., EEEE', 'hu').format(d);
 String fmtShortDate(DateTime d) => DateFormat('y. MM. dd.', 'hu').format(d);
 String fmtTime(DateTime d) => DateFormat('HH:mm', 'hu').format(d);
 String fmtNum(double v, [int digits = 1]) => v.toStringAsFixed(digits).replaceAll('.', ',');
+
+/// A navigációs oldalsáv szélessége nagy képernyőn (a [HomeShell]-ben).
+const double kRailWidth = 81;
+
+/// Vízszintes margó: telefonon 16 px, nagy képernyőn akkora, hogy a tartalom
+/// legfeljebb [kReadableWidth] széles legyen, középre igazítva.
+/// [inShell]: a főoldal lapjai, amelyek mellett az oldalsáv is látszik.
+double readableSide(BuildContext context, {bool inShell = false}) {
+  var w = MediaQuery.sizeOf(context).width;
+  if (inShell && w >= kWideLayout) w -= kRailWidth;
+  return math.max(16, (w - kReadableWidth) / 2);
+}
 
 /// Üres állapot: mi kerül ide, miért jó, és egy elsődleges művelet.
 class EmptyState extends StatelessWidget {

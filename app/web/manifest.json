@@ -6,7 +6,7 @@
     "background_color": "#16110B",
     "theme_color": "#16110B",
     "description": "Lőlap fotójából kiszámolja a pontszámot.",
-    "orientation": "portrait-primary",
+    "orientation": "any",
     "prefer_related_applications": false,
     "icons": [
         {

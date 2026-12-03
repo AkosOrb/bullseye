@@ -11,18 +11,29 @@ Fotó alapján felismeri a találatokat egy lőlapon, kiszámolja a pontszámot,
 | `engine/` | Felismerő motor Pythonban (OpenCV). Ezen fejlesztjük és mérjük az algoritmust. |
 | `engine/targets/` | Lőlap-formátumok leírása JSON-ban (új formátum = új fájl). |
 | `testdata/` | Tesztfotók és a kézi (nézőkés) kiértékelés (`ground_truth.json`). |
-| `app/` | A mobilapp (Flutter, Android és iOS). A motor Dartban, a telefonon fut, internet nélkül. |
+| `app/` | Az app (Flutter: Android, iOS, web, Windows, macOS, Linux). A motor Dartban, az eszközön fut, internet nélkül. |
 | `app/tool/screens/` | Képernyőképek az appról (tesztből generálva). |
 
 ## Az app kipróbálása
 
-### Android – a legegyszerűbb út (nem kell semmit telepíteni a gépre)
+### Letöltés (telefon és asztali gép)
 
-1. Minden feltöltés után a GitHub automatikusan elkészíti a telepítőt: a repó
-   **Actions** fülén nyisd meg a legfrissebb zöld „Android APK” futást, és lent az
-   **Artifacts** résznél töltsd le a `lolap-kiertekelo-apk` csomagot.
-2. A zip-ből kibontott `app-release.apk`-t másold a telefonra, és nyisd meg.
-   A telefon rákérdez, hogy engedélyezed-e az ismeretlen forrásból való telepítést: engedélyezd.
+A kész telepítők mindig itt vannak: **https://github.com/AkosOrb/bullseye/releases/latest**
+(minden feltöltés után automatikusan frissülnek, `.github/workflows/apps.yml`).
+
+| Eszköz | Fájl | Teendő |
+|---|---|---|
+| **Windows** | `Lolap-kiertekelo-Windows-telepito.exe` | Futtasd (rendszergazda nem kell). Ha a Windows „védelmet” jelez: **További információ → Futtatás mindenképp**. |
+| Windows, telepítés nélkül | `Lolap-kiertekelo-Windows-hordozhato.zip` | Kibontás után a `bullseye.exe` indítja. |
+| **Android** | `Lolap-kiertekelo-Android.apk` | A telefonon letöltve nyisd meg, és engedélyezd a telepítést ebből a forrásból. |
+| macOS | `Lolap-kiertekelo-macOS.zip` | Kibontás után első indításkor: jobb klikk az appon → **Megnyitás**. |
+| Linux | `Lolap-kiertekelo-Linux.tar.gz` | Kibontás után a `bundle/bullseye` indítja. |
+
+Asztali gépen nincs kamera: a lapok fotóit a **Képek megnyitása** gombbal vagy az
+ablakba húzva lehet kiértékelni. Széles ablakban a lövések táblázata a fotó mellett látszik;
+a kijelölt lövést a **Delete** törli, az **Esc** elengedi. A jelentés PDF-be vagy képbe menthető.
+
+Más ágak csomagjai a repó **Actions** fülén, a futás oldalán az **Artifacts** résznél vannak.
 
 ### iPhone (és bármilyen telefon) – webes változat
 

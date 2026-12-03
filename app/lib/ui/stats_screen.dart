@@ -7,6 +7,7 @@ import '../data/models.dart';
 import '../data/stats.dart';
 import '../data/store.dart';
 import '../engine/target.dart';
+import '../platform.dart';
 import 'new_sheet.dart';
 import 'theme.dart';
 import 'widgets.dart';
@@ -37,8 +38,8 @@ class _StatsScreenState extends State<StatsScreen> {
               icon: Icons.insights_outlined,
               title: 'Még nincs mit elemezni',
               body: 'A kiértékelt lapokból itt látod az átlagodat, a fejlődésedet és azt, hogy merre húz a csoportod.',
-              actionLabel: 'Lap fotózása',
-              actionIcon: Icons.photo_camera_outlined,
+              actionLabel: newSheetLabel,
+              actionIcon: newSheetIcon,
               onAction: () => startNewSheet(context),
             ),
           ),
@@ -68,7 +69,7 @@ class _StatsScreenState extends State<StatsScreen> {
       slivers: [
         const SliverAppBar(title: Text('Statisztika'), pinned: true),
         SliverPadding(
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 32),
+          padding: EdgeInsets.fromLTRB(readableSide(context, inShell: true), 0, readableSide(context, inShell: true), 32),
           sliver: SliverList.list(
             children: [
               SegmentedButton<_Range>(
@@ -371,7 +372,7 @@ class _TargetZoomPageState extends State<_TargetZoomPage> with SingleTickerProvi
           SafeArea(
             top: false,
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
+              padding: EdgeInsets.fromLTRB(readableSide(context) + 4, 8, readableSide(context) + 4, 16),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -385,7 +386,7 @@ class _TargetZoomPageState extends State<_TargetZoomPage> with SingleTickerProvi
                   ],
                   const SizedBox(height: 4),
                   Text(
-                    'Csippentéssel vagy dupla koppintással nagyíthatsz. A sárga kör a szórás, a sárga kereszt a csoport közepe, '
+                    '${isDesktop ? 'Egérgörgővel vagy dupla kattintással' : 'Csippentéssel vagy dupla koppintással'} nagyíthatsz. A sárga kör a szórás, a sárga kereszt a csoport közepe, '
                     'a zöld célkereszt a javasolt célzási pont.',
                     style: t.textTheme.bodySmall?.copyWith(color: kTaupe),
                   ),
