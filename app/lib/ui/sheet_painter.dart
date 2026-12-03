@@ -19,6 +19,7 @@ class SheetPainter extends CustomPainter {
     this.showLabels = true,
     this.geometry,
     this.showRings = false,
+    this.labelBounds,
   });
 
   final List<ShotView> views;
@@ -31,6 +32,9 @@ class SheetPainter extends CustomPainter {
   final TargetGeometry? geometry;
   /// A tábla gyűrűinek (pontozási szélének) rajzolása az ellenőrzéshez/igazításhoz.
   final bool showRings;
+  /// A címkék ezen a téglalapon belül maradnak (rajz px); null = a teljes rajz.
+  /// Kivágott exportnál, hogy a címke ne essen a kivágáson kívülre.
+  final Rect? labelBounds;
 
   static Color colorFor(ShotView v, {bool selected = false}) {
     if (selected) return kSelectedColor;
@@ -69,6 +73,7 @@ class SheetPainter extends CustomPainter {
       circles.add((c, r + 2 * labelScale));
     }
     if (!showLabels) return;
+    final bounds = labelBounds ?? Offset.zero & size;
     final placed = <Rect>[];
     final labels = <(Rect, Offset, Color, TextPainter, double, double, double)>[];
     final fontSize = 12.5 * labelScale;
@@ -109,7 +114,12 @@ class SheetPainter extends CustomPainter {
           }
           final y0 = math.sin(a).abs() < 0.5 ? ay - bh / 2 : (math.sin(a) < 0 ? ay - bh : ay);
           final rect = Rect.fromLTWH(x0, y0, bw, bh);
-          if (rect.left < 0 || rect.top < 0 || rect.right > size.width || rect.bottom > size.height) continue;
+          if (rect.left < bounds.left ||
+              rect.top < bounds.top ||
+              rect.right > bounds.right ||
+              rect.bottom > bounds.bottom) {
+            continue;
+          }
           var cost = 0.0;
           for (final p in placed) {
             final i = p.inflate(1.5 * labelScale).intersect(rect);
